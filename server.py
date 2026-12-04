@@ -19,9 +19,10 @@ from metrics import enrich
 from openpyxl.styles import Font, PatternFill
 app=Flask(__name__)
 HOSTED = os.getenv('LISTINGFINDER_HOSTED') == '1' or os.getenv('RENDER') == 'true'
+BROWSER_HISTORY = HOSTED and not os.getenv('DATABASE_URL')
 PASSWORD = os.getenv('LISTINGFINDER_PASSWORD', '').encode()
-if HOSTED and (not PASSWORD or not os.getenv('DATABASE_URL')):
-    raise RuntimeError('Hosted ListingFinder requires a password and a persistent DATABASE_URL.')
+if HOSTED and not PASSWORD:
+    raise RuntimeError('Hosted ListingFinder requires LISTINGFINDER_PASSWORD.')
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
@@ -49,6 +50,8 @@ def listing_history():
 
 
 def download_status(rows):
+    if BROWSER_HISTORY:
+        return [False] * len(rows)
     with listing_history() as db:
         return [
             db.execute('SELECT 1 FROM exported_listings WHERE url=?', (listing_key(row['Submission URL']),)).fetchone()
@@ -82,6 +85,10 @@ def remember_discovery(site, industry, regions, found, excluded):
 
 @app.get('/')
 def home(): return send_file(BASE/'index.html')
+
+@app.get('/browser-history.js')
+def browser_history_script():
+    return send_file(BASE / 'browser_history.js')
 
 
 @app.before_request
@@ -190,19 +197,21 @@ def search():
         for row in found:
             if row and row['Website'] not in excluded:
                 rows.setdefault(listing_key(row['Submission URL']), row)
-        remember_discovery(site, selected_industry, regions, rows, excluded)
+        if not BROWSER_HISTORY:
+            remember_discovery(site, selected_industry, regions, rows, excluded)
         discovered_count = len(rows)
         for row in reviewed_rows(industry, domain(url), regions, excluded):
             rows.setdefault(listing_key(row['Submission URL']), row)
         reviewed = len(rows) - discovered_count
         results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
         return jsonify(category=industry, rows=[
-            dict(row, downloaded=downloaded, **{'Review status': classify(row)})
+            dict(row, listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
+                 **{'Review status': classify(row)})
             for row, downloaded in zip(results, download_status(results))
         ],
                        checked=len(candidates), duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
-                       authority_notice=authority_notice)
+                       authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
 @app.post('/metrics')
@@ -224,7 +233,8 @@ def report_status():
 
 
 def excel_report(allrows):
-    allrows = [{key: value for key, value in row.items() if key not in ('downloaded', 'previously_found')}
+    allrows = [{key: value for key, value in row.items()
+                if key not in ('downloaded', 'previously_found', 'listing_key')}
                for row in allrows]
     rows = [row for row in allrows if classify(row) == 'Verified']
     out = io.BytesIO()
@@ -249,6 +259,13 @@ def excel_report(allrows):
     return out
 
 
+def send_report(rows, skipped=0):
+    response = send_file(excel_report(rows), as_attachment=True, download_name='ListingFinder.xlsx')
+    response.headers['X-Exported-Count'] = str(len(rows))
+    response.headers['X-Skipped-Count'] = str(skipped)
+    return response
+
+
 @app.post('/export')
 def export():
     payload = request.get_json(silent=True)
@@ -262,6 +279,8 @@ def export():
             listings.setdefault(key, row)
     if not listings:
         return jsonify(error='Find listings before downloading a report.'), 400
+    if BROWSER_HISTORY:
+        return send_report(list(listings.values()))
 
     with listing_history() as history:
         if not history.postgres:
@@ -272,10 +291,7 @@ def export():
                 new_listings[url] = row
         if not new_listings:
             return jsonify(error='No new listings to export. All current listings were already included in a report.'), 409
-        response = send_file(excel_report(list(new_listings.values())), as_attachment=True,
-                             download_name='ListingFinder.xlsx')
-        response.headers['X-Exported-Count'] = str(len(new_listings))
-        response.headers['X-Skipped-Count'] = str(len(listings) - len(new_listings))
+        response = send_report(list(new_listings.values()), skipped=len(listings) - len(new_listings))
     return response
 
 

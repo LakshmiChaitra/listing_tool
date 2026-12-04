@@ -24,53 +24,97 @@
 <p>Saved scores appear automatically. For new URLs, refresh with a configured Moz API token, or copy the listing URLs into the <a href="https://padacheckers.com/" target="_blank" rel="noopener noreferrer">bulk checker</a> and import its exported CSV.</p>
 <button type="button" onclick="refreshAuthority()">Refresh DA, PA and Spam Score</button> <button type="button" onclick="copyUrls()">Copy listing URLs</button>
 <p><label>Metrics CSV <input type="file" id="csv" accept=".csv"></label> <label>Checked on <input id="metricdate" type="date"></label> <button type="button" onclick="loadScores()">Import CSV</button></p>
-<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table"></table></div></section></main><script>let rows=[],mode='all';const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');t.replaceChildren();let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Category','Search region','Free evidence','DA','PA','Spam score','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});rows.filter(r=>mode==='free'?r['Review status']==='Verified':mode==='pending'?r['Review status']==='Pending':mode==='rejected'?r['Review status']==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table"></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false;const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');t.replaceChildren();let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Category','Search region','Free evidence','DA','PA','Spam score','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});rows.filter(r=>mode==='free'?r['Review status']==='Verified':mode==='pending'?r['Review status']==='Pending':mode==='rejected'?r['Review status']==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':'New for Excel'}
 else if(k==='Free evidence'&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
-}else c.textContent=r[k]??'N/A'})})}async function run(){let regions=selectedLocations();if(!regions.length){$('status').textContent='Select a location';return}$('go').disabled=true;$('status').textContent='Searching and checking listing pages…';try{let res=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('url').value,industry:$('industry').value,regions,exclude:$('exclude').value})});let d=await res.json();if(!res.ok)throw Error(d.error||'Search failed. Try again.');rows=d.rows;authorityStatus(d.authority_notice);$('checked').textContent=d.checked;$('count').textContent=rows.length;$('dupes').textContent=d.duplicates;const messages=['Industry: '+d.category,d.notice];
-if(d.failed_queries===d.total_queries)messages.push('Live search is unavailable.');
-else if(d.failed_queries)messages.push(d.failed_queries+' of '+d.total_queries+' live queries failed.');
-if(d.reviewed)messages.push('Includes '+d.reviewed+' previously reviewed opportunities.');
-else if(!rows.length)messages.push('No qualifying results.');
-$('status').textContent=messages.filter(Boolean).join(' · ');$('exportstatus').textContent='';view('all')}catch(e){$('status').textContent=e.message}finally{$('go').disabled=false}}async function metrics(){if(!rows.length){$("metricstatus").textContent="Find listings first.";return}$("metricstatus").textContent="Fetching scores…";try{let res=await fetch("/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rows})});if(!res.ok)throw Error("Metrics request failed");let d=await res.json();rows=d.rows;$("metricstatus").textContent=d.message;render()}catch(e){$("metricstatus").textContent=e.message}}async function download(){
+}else c.textContent=r[k]??'N/A'})})}async function run(){
+const regions=selectedLocations();
+if(!regions.length){$('status').textContent='Select a location';return}
+const criteria={url:$('url').value.trim(),industry:$('industry').value,regions,exclude:$('exclude').value};
+$('go').disabled=true;
+$('status').textContent='Searching and checking listing pages…';
+try{
+const response=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(criteria)});
+const result=await response.json();
+if(!response.ok)throw Error(result.error||'Search failed. Try again.');
+const messages=['Industry: '+result.category,result.notice];
+rows=result.rows;
+useBrowserHistory=result.browser_history;
+if(useBrowserHistory){
+try{
+const key=browserHistory.searchKey(criteria);
+rows=browserHistory.mergeSearch(key,rows);
+browserHistory.saveSearch(key,rows);
+}catch(error){messages.push(error.message)}
+}
+authorityStatus(result.authority_notice);
+$('checked').textContent=result.checked;
+$('count').textContent=rows.length;
+$('dupes').textContent=result.duplicates;
+if(result.failed_queries===result.total_queries)messages.push('Live search is unavailable.');
+else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries failed.');
+if(result.reviewed)messages.push('Includes '+result.reviewed+' previously reviewed opportunities.');
+if(!rows.length)messages.push('No qualifying results.');
+$('status').textContent=messages.filter(Boolean).join(' · ');
+$('exportstatus').textContent='';
+view('all');
+}catch(error){$('status').textContent=error.message}
+finally{$('go').disabled=false}
+}
+async function metrics(){if(!rows.length){$("metricstatus").textContent="Find listings first.";return}$("metricstatus").textContent="Fetching scores…";try{let res=await fetch("/metrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rows})});if(!res.ok)throw Error("Metrics request failed");let d=await res.json();rows=d.rows;$("metricstatus").textContent=d.message;render()}catch(e){$("metricstatus").textContent=e.message}}async function reportFile(listings){
+const response=await fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:listings})});
+if(!response.ok){
+const result=await response.json().catch(()=>({}));
+throw Error(result.error||'Could not prepare the Excel report.');
+}
+return {
+file:await response.blob(),
+included:Number(response.headers.get('X-Exported-Count')),
+skipped:Number(response.headers.get('X-Skipped-Count')),
+};
+}
+async function download(){
 const status=$('exportstatus'),button=$('export');
 if(!rows.length){status.textContent='Find listings before downloading a report.';return}
 button.disabled=true;
 status.textContent='Preparing your report…';
 try{
-const response=await fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});
-if(!response.ok){
-const result=await response.json().catch(()=>({}));
-if(response.status===409)await refreshReportStatus();
-throw Error(result.error||'Could not prepare the Excel report.');
-}
-const url=URL.createObjectURL(await response.blob());
+const report=useBrowserHistory?await browserHistory.prepareDownload(rows,reportFile):await reportFile(rows);
+const url=URL.createObjectURL(report.file);
 const link=document.createElement('a');
 link.href=url;
 link.download='ListingFinder.xlsx';
 link.click();
 setTimeout(()=>URL.revokeObjectURL(url),1000);
-const included=Number(response.headers.get('X-Exported-Count'));
-const skipped=Number(response.headers.get('X-Skipped-Count'));
-await refreshReportStatus();
-status.textContent='Downloaded '+included+' new '+(included===1?'listing.':'listings.')+
-(skipped?' Skipped '+skipped+' already included in previous reports.':'');
+status.textContent='Downloaded '+report.included+' new '+(report.included===1?'listing.':'listings.')+
+(report.skipped?' Skipped '+report.skipped+' already included in previous reports.':'');
 }catch(error){status.textContent=error.message}
-finally{button.disabled=false}
+finally{
+await refreshReportStatus();
+button.disabled=false;
+}
 }
 async function refreshReportStatus(){
 const current=rows;
+if(!current.length)return;
 try{
+if(useBrowserHistory){
+browserHistory.markStatus(current);
+}else{
 const response=await fetch('/report-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:current})});
 if(!response.ok)return;
 const {downloaded}=await response.json();
 current.forEach((row,index)=>{row.downloaded=downloaded[index]});
-if(rows===current)render();
-}catch(error){/* The next search loads saved download status. */}
 }
+if(rows===current)render();
+}catch{/* The next search loads saved download status. */}
+}
+window.addEventListener('storage',event=>{
+if(useBrowserHistory&&(event.key===browserHistory.downloadsKey||event.key===null))refreshReportStatus();
+});
 function authorityStatus(message=''){
 const count=rows.filter(row=>['DA','PA','Spam score'].some(key=>row[key]!=null)).length;
 $('authoritystatus').textContent=[message,rows.length?count+' of '+rows.length+' listings have authority scores.':''].filter(Boolean).join(' ');
@@ -78,7 +122,12 @@ $('authoritystatus').textContent=[message,rows.length?count+' of '+rows.length+'
 async function authorityRequest(path,data){
 const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 if(!response.ok)throw Error('Could not update authority scores.');
-const result=await response.json();rows=result.rows;authorityStatus(result.message);render();
+const result=await response.json();rows=result.rows;
+let message=result.message;
+if(useBrowserHistory){
+try{browserHistory.saveMetrics(rows)}catch(error){message=error.message}
+}
+authorityStatus(message);render();
 }
 async function refreshAuthority(){
 if(!rows.length){authorityStatus('Find listings first.');return}

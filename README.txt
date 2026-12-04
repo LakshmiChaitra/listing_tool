@@ -17,14 +17,14 @@ Report history
 
 All listings shows current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
 
-The app records a listing when it prepares a download. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
+The hosted app records a listing once your browser receives the Excel report. The local app records it when it prepares the report. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
 
 Download history is stored locally and persists across searches and restarts.
 
 Hosted setup
 
-The Render Blueprint uses the free service plan in Singapore and a separate PostgreSQL database (for example, Neon Free). The application retains its onrender.com URL when the free service sleeps. Allow about a minute for the first request after inactivity. PostgreSQL keeps report history, saved search results and imported metrics across restarts and redeploys.
+Deploy render.yaml from this repository's main branch on Render. The Blueprint uses a free service in Singapore and generates LISTINGFINDER_PASSWORD. Look up the generated password in the Render Environment tab and use listingfinder as the username at the hosted HTTPS URL. For live Moz metrics, set MOZ_API_TOKEN in Render.
 
-Create a free PostgreSQL database and copy its TLS connection string. In Render, create a Blueprint from this repository's main branch and enter that connection string in the DATABASE_URL secret field. The Blueprint generates LISTINGFINDER_PASSWORD. The app username is listingfinder. Use the generated password from the Render Environment tab to sign in at the HTTPS app URL. Keep credentials in the hosting dashboard. For live Moz metrics, set MOZ_API_TOKEN there.
+The hosted app keeps its URL when Render sleeps. Allow about a minute for the first request after inactivity. The free deployment stores previous search results, imported scores and Excel download history in this browser. They survive app redeploys and browser restarts. Use the same browser and website URL to retain them. Clearing site data or using another browser starts a new history.
 
-The local launcher uses its existing SQLite files when DATABASE_URL is unset. A fresh hosted database starts with an empty report history and the bundled provider observations. The local database files stay on your computer.
+The local launcher keeps using SQLite. An optional hosted DATABASE_URL switches the app to PostgreSQL when history needs to be shared between browsers.
