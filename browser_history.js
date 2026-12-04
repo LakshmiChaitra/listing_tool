@@ -2,7 +2,7 @@ const browserHistory = (() => {
     const downloadsKey = 'listingfinder:downloads:v1';
     const metricsKey = 'listingfinder:metrics:v1';
     const metricFields = ['DA', 'PA', 'Spam score', 'Metric provider', 'Metric date', 'Metric source',
-                          'PA scope', 'PA URL'];
+                          'PA scope', 'PA URL', 'Trust review note', 'Trust evidence URL'];
 
     function read(key, fallback) {
         try {
@@ -20,10 +20,10 @@ const browserHistory = (() => {
         }
     }
 
-    function searchKey({url, industry, regions, exclude}) {
+    function searchKey({url, industry, regions, exclude, submission_type}) {
         const address = new URL(url.includes('://') ? url : 'https://' + url);
-        return 'listingfinder:search:v1:' + JSON.stringify([
-            address.hostname.replace(/^www\./, ''), industry, [...regions].sort(), exclude.trim(),
+        return 'listingfinder:search:v2:' + JSON.stringify([
+            address.hostname.replace(/^www\./, ''), industry, [...regions].sort(), exclude.trim(), submission_type || '',
         ]);
     }
 
@@ -52,7 +52,6 @@ const browserHistory = (() => {
             const values = metrics[row.listing_key];
             if (values && (values['Metric date'] ?? '') >= (row['Metric date'] ?? '')) {
                 Object.assign(row, values);
-                if (row['Spam score'] >= 10) row['Review status'] = 'Rejected';
             }
         }
         markStatus(results);

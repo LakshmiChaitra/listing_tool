@@ -1,10 +1,45 @@
 import re
-from datetime import date
-FREE_BUSINESS=re.compile(r'\b(?:free (?:basic |standard )?business listing|(?:add|list|submit|claim) your business (?:for free|free)|business listing (?:is |are )?free|free basic listing)\b',re.I)
-def classify(r):
+from urllib.parse import urlsplit
+
+FREE_BUSINESS = re.compile(
+    r'\b(?:free (?:basic |standard )?business listing|(?:add|list|submit|claim) your business (?:for free|free)|'
+    r'business listing (?:is |are )?free|free basic listing)\b', re.I,
+)
+
+
+def metric(value):
     try:
-        da,pa,spam=[float(r[k]) for k in ('DA','PA','Spam score')]
-        if spam>=10:return 'Rejected'
-        valid=0<=da<=100 and 0<=pa<=100 and 0<=spam<10
-    except (ValueError,TypeError,KeyError):valid=False
-    return 'Verified' if valid and r.get('Metric provider') and r.get('Metric date') and r.get('Eligibility confirmed') and r.get('Free confirmed') else 'Pending'
+        score = float(str(value).strip().removesuffix('%'))
+    except ValueError:
+        return None
+    return score if 0 <= score <= 100 else None
+
+
+def trust_review(row):
+    note = row.get('Trust review note')
+    try:
+        link = urlsplit(str(row.get('Trust evidence URL') or ''))
+        return bool(isinstance(note, str) and note.strip() and link.scheme in ('http', 'https') and link.hostname)
+    except ValueError:
+        return False
+
+
+def quality(row):
+    da, pa, spam = (metric(row.get(key)) for key in ('DA', 'PA', 'Spam score'))
+    if (da is not None and da < 20) or (pa is not None and pa < 15):
+        return 'Below minimum'
+    if spam is not None and spam > 10:
+        return 'Trust review' if trust_review(row) and da is not None and pa is not None else 'Avoid'
+    if None in (da, pa, spam):
+        return 'Missing scores'
+    return 'Preferred' if da >= 30 and pa >= 20 and spam < 5 else 'Acceptable'
+
+
+def classify(row):
+    tier = quality(row)
+    if tier in ('Below minimum', 'Avoid'):
+        return 'Rejected'
+    if tier != 'Missing scores' and all(row.get(key) for key in
+                                       ('Metric provider', 'Metric date', 'Eligibility confirmed', 'Free confirmed')):
+        return 'Verified'
+    return 'Pending'

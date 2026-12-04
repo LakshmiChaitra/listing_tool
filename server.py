@@ -5,16 +5,18 @@ import re
 from secrets import compare_digest
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
+from datetime import datetime
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from ddgs import DDGS
 from flask import Flask, g, request, jsonify, send_file
 from requests import RequestException
-from authority import attach, fill, host_key, import_csv, moz_settings, page_url
+from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
-from engine import BASE, CATS, domain, fetch, reviewed_rows, text, verify
-from upgrade import classify
+from engine import BASE, CATS, SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify
+from upgrade import classify, quality
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
@@ -134,6 +136,11 @@ def locations():
     return response
 
 
+@app.get('/submission-types')
+def submission_types():
+    return jsonify(list(SUBMISSION_TYPES))
+
+
 def public_results(pool, action, items, timeout):
     futures = [pool.submit(action, item) for item in items]
     finished, pending = wait(futures, timeout=timeout)
@@ -142,12 +149,12 @@ def public_results(pool, action, items, timeout):
     return [future.result() for future in futures if future in finished], len(pending)
 
 def search_query(task):
-    query, region, category = task
+    query, region, category, submission_type = task
     try:
         hits = DDGS(timeout=5).text(query, max_results=8)
     except Exception:
         return [], True
-    return [(hit.get('href', ''), region, category) for hit in hits], False
+    return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
 
 def preview_rows(rows):
     return [
@@ -181,6 +188,9 @@ def search():
         if industry not in (*CATS, 'Auto', 'General Business'):
             raise ValueError('Select a valid industry.')
         selected_industry = industry
+        submission_type = data.get('submission_type', '')
+        if not isinstance(submission_type, str) or (submission_type and submission_type not in SUBMISSION_TYPES):
+            raise ValueError('Select a valid submission type.')
         site = host_key(url)
         preview_only = request.endpoint == 'search_preview'
         if preview_only and industry == 'Auto' and site != 'grammarworkout.com':
@@ -207,27 +217,25 @@ def search():
 
         excluded = {domain(url), domain(final)}
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
-        reviewed_options = reviewed_rows(industry, domain(url), regions, excluded)
+        reviewed_options = reviewed_rows(industry, domain(url), regions, excluded, submission_type)
         if preview_only:
             return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)))
 
         tasks = []
+        niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
         for region in regions:
-            for category in dict.fromkeys([industry, 'General Business']):
-                if category == 'Education':
-                    niche = 'language learning' if site == 'grammarworkout.com' or 'language' in body else 'education'
-                    queries = (
-                        f'{niche} directory submit free learning resource {region}',
-                        f'add an educational website teaching resources directory free submission {region}',
-                        f'submit a {niche} app free software directory {region}',
-                    )
-                else:
-                    queries = (
-                        f'{category} free business directory add your business {region}',
-                        f'{category} independent regional business directory free business listing {region} inurl:add-listing',
-                        f'{category} community business directory submit business free {region}',
-                    )
-                tasks.extend((query, region, category) for query in queries)
+            if submission_type:
+                terms = SUBMISSION_TYPES[submission_type].split('|')
+                queries = [f'{niche} free "{term}" {region}' for term in terms[:2]]
+            elif industry == 'Education':
+                queries = [f'{niche} directory submit free learning resource {region}',
+                           f'add an educational website teaching resources directory free submission {region}',
+                           f'submit a {niche} app free software directory {region}']
+            else:
+                queries = [f'{niche} free business directory add your business {region}',
+                           f'{niche} independent regional business directory free business listing {region} inurl:add-listing',
+                           f'{niche} community business directory submit business free {region}']
+            tasks.extend((query, region, industry, submission_type) for query in queries)
 
         candidates, duplicates = {}, set()
         timed_out = 0
@@ -238,14 +246,14 @@ def search():
                 search_results = list(pool.map(search_query, tasks))
         failures = timed_out + sum(failed for _, failed in search_results)
         for hits, _ in search_results:
-            for link, region, category in hits:
+            for link, region, category, candidate_type in hits:
                 if not link.startswith(('https://', 'http://')):
                     continue
                 key = domain(link)
                 if key in excluded:
                     duplicates.add(key)
                 elif key and (page := listing_key(link)):
-                    candidates.setdefault(page, (link, region, category))
+                    candidates.setdefault(page, (link, region, category, candidate_type))
 
         unchecked = 0
         if PUBLIC:
@@ -258,7 +266,7 @@ def search():
             if row and row['Website'] not in excluded:
                 rows.setdefault(listing_key(row['Submission URL']), row)
         if not BROWSER_HISTORY:
-            remember_discovery(site, selected_industry, regions, rows, excluded)
+            remember_discovery(site, f'guidelines:{selected_industry}:{submission_type}', regions, rows, excluded)
         discovered_count = len(rows)
         for row in reviewed_options:
             rows.setdefault(listing_key(row['Submission URL']), row)
@@ -297,10 +305,22 @@ def excel_report(allrows):
     allrows = [{key: value for key, value in row.items()
                 if key not in ('downloaded', 'previously_found', 'listing_key')}
                for row in allrows]
+    priority = {'Preferred': 0, 'Acceptable': 1, 'Trust review': 2}
+    allrows.sort(key=lambda row: priority.get(quality(row), 3))
     rows = [row for row in allrows if classify(row) == 'Verified']
     out = io.BytesIO()
     with pd.ExcelWriter(out,engine='openpyxl') as w:
-        pd.DataFrame([{'URL':r['Submission URL'],'Industry':r.get('Category')} for r in allrows]).to_excel(w,index=False,sheet_name='Sheet1')
+        today = datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()
+        pd.DataFrame([{
+            'Date': today, 'URL': homepage_url(r['Submission URL']),
+            'Submission Type': r.get('Submission Type', ''), 'Submission URL': r['Submission URL'],
+            'DA': r.get('DA'), 'PA': r.get('PA'), 'SS': r.get('Spam score'),
+            'Submission Status': 'Not submitted',
+            'Remarks': ' · '.join(str(value) for value in [
+                quality(r), r.get('Category'), 'Homepage PA' if r.get('PA scope') == 'Homepage' else '',
+                r.get('Trust review note'), r.get('Trust evidence URL')
+            ] if value),
+        } for r in allrows]).to_excel(w,index=False,sheet_name='Sheet1')
         pd.DataFrame([{'URL':r['Submission URL'],'Domain Authority (DA)':r.get('DA'),'Page Authority (PA)':r.get('PA'),'Spam Score (%)':r.get('Spam score')} for r in allrows]).to_excel(w,index=False,sheet_name='Sheet2')
         pd.DataFrame([{
             'URL': r['Submission URL'], 'Domain Authority (DA)': r.get('DA'),
@@ -308,6 +328,7 @@ def excel_report(allrows):
             'Spam Score (%)': r.get('Spam score'), 'Metric provider': r.get('Metric provider'),
             'Metric date': r.get('Metric date'), 'Metric source': r.get('Metric source'),
             'Review status': classify(r),
+            'Submission Type': r.get('Submission Type'), 'SEO quality': quality(r),
         } for r in allrows]).to_excel(w, index=False, sheet_name='Authority metrics')
         pd.DataFrame(rows).to_excel(w,index=False,sheet_name='Verification')
         pd.DataFrame([r for r in allrows if classify(r)=='Pending']).to_excel(w,index=False,sheet_name='Pending')
@@ -340,10 +361,11 @@ def export():
 
     listings = {}
     for row in rows:
-        if isinstance(row, dict) and (key := listing_key(row.get('Submission URL'))):
+        if (isinstance(row, dict) and quality(row) in ('Preferred', 'Acceptable', 'Trust review')
+                and (key := listing_key(row.get('Submission URL')))):
             listings.setdefault(key, row)
     if not listings:
-        return jsonify(error='Find listings before downloading a report.'), 400
+        return jsonify(error='No listings meet the DA, PA and Spam Score requirements.'), 400
     if BROWSER_HISTORY:
         return send_report(list(listings.values()))
 

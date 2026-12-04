@@ -6,7 +6,7 @@
 .location-menu label[hidden],.location-menu p[hidden]{display:none}
 #pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
 #country-list{max-height:230px;overflow:auto}
-@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav><button onclick="view('all')">All listings</button><button onclick="view('new')">New for Excel</button><button onclick="view('free')">Verified listings</button><button onclick="view('pending')">Pending verification</button><button onclick="view('rejected')">Rejected</button><button onclick="view('metrics')">SEO analysis</button><button onclick="document.querySelector('#exclude').focus()">Existing listings</button></nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select>
+@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav><button onclick="view('all')">All listings</button><button onclick="view('new')">New for Excel</button><button onclick="view('free')">Verified listings</button><button onclick="view('pending')">Pending verification</button><button onclick="view('rejected')">Rejected</button><button onclick="view('metrics')">SEO analysis</button><button onclick="document.querySelector('#exclude').focus()">Existing listings</button></nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="">General discovery</option></select></label>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -20,12 +20,19 @@
 <p id="country-status" role="status" hidden></p>
 </div>
 </details>
-</div><details><summary>Additional exclusions</summary><textarea id="exclude" placeholder="Paste URLs you want to exclude from this search"></textarea></details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Free evidence found<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section><h2 id="heading">Listing opportunities</h2><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><details open><summary>DA, PA and Spam Score</summary>
+</div><details><summary>Additional exclusions</summary><textarea id="exclude" placeholder="Paste URLs you want to exclude from this search"></textarea></details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section><h2 id="heading">Listing opportunities</h2><p>DA 20+ · PA 15+ · Spam Score 10% or below</p><p id="quality-status" role="status" hidden></p><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><details open><summary>DA, PA and Spam Score</summary>
 <p>Saved scores appear automatically. For new URLs, refresh with a configured Moz API token, or copy the listing URLs into the <a href="https://padacheckers.com/" target="_blank" rel="noopener noreferrer">bulk checker</a> and import its exported CSV.</p>
-<button type="button" onclick="refreshAuthority()">Refresh DA, PA and Spam Score</button> <button type="button" onclick="copyUrls()">Copy listing URLs</button>
+<button type="button" onclick="refreshAuthority()">Refresh DA, PA and Spam Score</button> <button type="button" onclick="copyUrls()">Copy URLs for metric checks</button>
 <p><label>Metrics CSV <input type="file" id="csv" accept=".csv"></label> <label>Checked on <input id="metricdate" type="date"></label> <button type="button" onclick="loadScores()">Import CSV</button></p>
-<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table" hidden></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='';const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');t.replaceChildren();t.hidden=!rows.length;if(t.hidden)return;let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Category','Search region','Free evidence','DA','PA','Spam score','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});rows.filter(r=>mode==='free'?r['Review status']==='Verified':mode==='pending'?r['Review status']==='Pending':mode==='rejected'?r['Review status']==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
-}else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':'New for Excel'}
+<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table" hidden></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='';const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');const eligible=eligibleRows();t.replaceChildren();t.hidden=!eligible.length;
+const qualityStatus=$('quality-status');
+qualityStatus.hidden=!rows.length||Boolean(eligible.length);
+qualityStatus.textContent='No listings meet the thresholds. Import DA, PA and Spam Score to check unscored candidates.';
+if(rows.length)$('count').textContent=eligible.length;
+if(t.hidden)return;let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});eligible.filter(r=>mode==='free'?reviewStatus(r)==='Verified':mode==='pending'?reviewStatus(r)==='Pending':mode==='rejected'?reviewStatus(r)==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+}else if(k==='Review status'){c.textContent=reviewStatus(r)}
+else if(k==='SEO quality'){c.textContent=seoQuality(r)}
+else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':'New for Excel'}
 else if(k==='Free evidence'&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
@@ -33,7 +40,7 @@ c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==nul
 }else c.textContent=r[k]??'N/A'})})}async function run(){
 const regions=selectedLocations();
 if(!regions.length){$('status').textContent='Select a location';return}
-const criteria={url:$('url').value.trim(),industry:$('industry').value,regions,exclude:$('exclude').value};
+const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:$('submission-type').value,regions,exclude:$('exclude').value};
 if(!criteria.url){$('status').textContent='Enter a website URL.';return}
 $('go').disabled=true;
 $('exportstatus').textContent='';
@@ -47,7 +54,7 @@ try{
 const key=browserHistory.searchKey(criteria);
 if(activeSearchKey!==key)rows=browserHistory.mergeSearch(key,[]);
 activeSearchKey=key;
-$('count').textContent=rows.length;
+$('count').textContent=eligibleRows().length;
 authorityStatus();
 if(rows.length)$('status').textContent='Showing saved listings while checking for new ones…';
 }catch{/* A live search can still run when browser storage is unavailable. */}
@@ -65,7 +72,7 @@ const key=browserHistory.searchKey(criteria);
 rows=browserHistory.mergeSearch(key,rows);
 browserHistory.saveSearch(key,rows);
 }catch{/* The reviewed preview can still be shown. */}
-$('count').textContent=rows.length;
+$('count').textContent=eligibleRows().length;
 $('status').textContent='Showing reviewed options while checking for more listings…';
 authorityStatus();
 view('all');
@@ -88,7 +95,7 @@ activeSearchKey=key;
 }
 authorityStatus(result.authority_notice);
 $('checked').textContent=result.checked;
-$('count').textContent=rows.length;
+$('count').textContent=eligibleRows().length;
 $('dupes').textContent=result.duplicates;
 if(result.failed_queries===result.total_queries)messages.push('Live search is unavailable.');
 else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries did not finish.');
@@ -121,10 +128,12 @@ skipped:Number(response.headers.get('X-Skipped-Count')),
 async function download(){
 const status=$('exportstatus'),button=$('export');
 if(!rows.length){status.textContent='Find listings before downloading a report.';return}
+const listings=eligibleRows();
+if(!listings.length){status.textContent='No listings meet the DA, PA and Spam Score requirements.';return}
 button.disabled=true;
 status.textContent='Preparing your report…';
 try{
-const report=useBrowserHistory?await browserHistory.prepareDownload(rows,reportFile):await reportFile(rows);
+const report=useBrowserHistory?await browserHistory.prepareDownload(listings,reportFile):await reportFile(listings);
 const url=URL.createObjectURL(report.file);
 const link=document.createElement('a');
 link.href=url;
@@ -157,6 +166,34 @@ if(rows===current)render();
 window.addEventListener('storage',event=>{
 if(useBrowserHistory&&(event.key===browserHistory.downloadsKey||event.key===null))refreshReportStatus();
 });
+function scoreValue(value){
+if(value==null||typeof value==='boolean'||!String(value).trim())return null;
+const score=Number(String(value).trim().replace(/%$/,''));
+return Number.isFinite(score)&&score>=0&&score<=100?score:null;
+}
+function seoQuality(row){
+const [da,pa,spam]=['DA','PA','Spam score'].map(key=>scoreValue(row[key]));
+if((da!=null&&da<20)||(pa!=null&&pa<15))return 'Below minimum';
+if(spam!=null&&spam>10){
+try{
+const link=new URL(row['Trust evidence URL']);
+if(da!=null&&pa!=null&&typeof row['Trust review note']==='string'&&row['Trust review note'].trim()&&['http:','https:'].includes(link.protocol))return 'Trust review';
+}catch{}
+return 'Avoid';
+}
+if([da,pa,spam].includes(null))return 'Missing scores';
+return da>=30&&pa>=20&&spam<5?'Preferred':'Acceptable';
+}
+function reviewStatus(row){
+const tier=seoQuality(row);
+if(tier==='Avoid'||tier==='Below minimum')return 'Rejected';
+return tier!=='Missing scores'&&row['Metric provider']&&row['Metric date']&&row['Eligibility confirmed']&&row['Free confirmed']?'Verified':'Pending';
+}
+function eligibleRows(){
+const priority=['Preferred','Acceptable','Trust review'];
+return rows.filter(row=>priority.includes(seoQuality(row)))
+.sort((a,b)=>priority.indexOf(seoQuality(a))-priority.indexOf(seoQuality(b)));
+}
 function authorityStatus(message=''){
 const count=rows.filter(row=>['DA','PA','Spam score'].some(key=>row[key]!=null)).length;
 $('authoritystatus').textContent=[message,rows.length?count+' of '+rows.length+' listings have authority scores.':''].filter(Boolean).join(' ');
@@ -209,7 +246,12 @@ $('country-status').hidden=visible>0;
 async function loadCountries(){
 $('go').disabled=true;
 try{
-const response=await fetch('/locations');
+const [response,typesResponse]=await Promise.all([fetch('/locations'),fetch('/submission-types')]);
+if(typesResponse.ok){
+for(const type of await typesResponse.json()){
+const option=document.createElement('option');option.value=type;option.textContent=type;$('submission-type').append(option);
+}
+}
 if(!response.ok)throw Error('Could not load countries.');
 useBrowserHistory=response.headers.get('X-ListingFinder-Browser-History')==='1';
 const countries=await response.json();

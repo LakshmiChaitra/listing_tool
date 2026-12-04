@@ -121,7 +121,7 @@ def import_csv(content, checked_on='', *, persist=True):
     entries, confirmations = [], {}
     for raw in csv.DictReader(io.StringIO(content.lstrip('\ufeff'))):
         row = {key.strip().lower(): value for key, value in raw.items() if key}
-        url = row.get('url') or row.get('website') or row.get('domain')
+        url = row.get('submission url') or row.get('url') or row.get('website') or row.get('domain')
         if not page_url(url):
             continue
         checker_csv = 'home page pa' in row or 'home pa' in row
@@ -130,7 +130,7 @@ def import_csv(content, checked_on='', *, persist=True):
         pa = row.get('home page pa') or row.get('home pa') or row.get('pa')
         values = tuple(map(number, (row.get('da') or row.get('moz da'), pa,
                                     row.get('spam score') or row.get('spam score (%)') or
-                                    row.get('spam score %') or row.get('spam'))))
+                                    row.get('spam score %') or row.get('spam') or row.get('ss'))))
         provider = row.get('metric provider') or (PROVIDER if checker_csv else 'CSV import')
         checked = (row.get('metric date') or checked_on).strip()
         try:
@@ -143,6 +143,9 @@ def import_csv(content, checked_on='', *, persist=True):
             entries.append(item)
         flags = {name: row[name.lower()] == '1' for name in ('Free confirmed', 'Eligibility confirmed')
                  if name.lower() in row}
+        if all(row.get(name) for name in ('trust review note', 'trust evidence url')):
+            flags['Trust review note'] = row['trust review note'].strip()
+            flags['Trust evidence URL'] = row['trust evidence url'].strip()
         if flags:
             confirmations[page_url(url)] = flags
             if not urlsplit(page_url(url)).path.strip('/'):

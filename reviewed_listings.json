@@ -9,7 +9,8 @@
     "requirements": "Create a free member account and submit an open educational resource using Add a Material. MERLOT does not allow advertising.",
     "industries": [
       "Education"
-    ]
+    ],
+    "type": "Niche Directory Submission"
   },
   {
     "id": "alternativeto",
@@ -21,7 +22,8 @@
     "requirements": "Verified personal email and a usable app supporting English. Use Suggest new application after signing in.",
     "industries": [
       "Technology"
-    ]
+    ],
+    "type": "Niche Directory Submission"
   },
   {
     "id": "producthunt",
@@ -33,7 +35,8 @@
     "requirements": "Personal account with verified email. Prepare a tagline, description, logo, screenshot, and launch tags.",
     "industries": [
       "Technology"
-    ]
+    ],
+    "type": "Niche Directory Submission"
   },
   {
     "id": "launchingnext",
@@ -45,7 +48,8 @@
     "requirements": "A startup URL, short headline, description, tags, and submitter details.",
     "industries": [
       "Technology"
-    ]
+    ],
+    "type": "Niche Directory Submission"
   },
   {
     "id": "factodex",
@@ -57,7 +61,8 @@
     "requirements": "A real manufacturing facility and business registration evidence. Resellers and trading-only companies do not qualify.",
     "industries": [
       "Manufacturing"
-    ]
+    ],
+    "type": "Business Listing"
   },
   {
     "id": "industorya",
@@ -69,7 +74,8 @@
     "requirements": "Create an account, complete a relevant industrial supplier profile, and submit it for manual review.",
     "industries": [
       "Manufacturing"
-    ]
+    ],
+    "type": "Business Listing"
   },
   {
     "id": "linkb2b",
@@ -81,7 +87,8 @@
     "requirements": "Industrial products manufacturers and suppliers. Follow the contact or email instructions on the About page.",
     "industries": [
       "Manufacturing"
-    ]
+    ],
+    "type": "Business Listing"
   },
   {
     "id": "justdial",
@@ -102,7 +109,8 @@
       "Legal",
       "Finance"
     ],
-    "region": "India"
+    "region": "India",
+    "type": "Business Listing"
   },
   {
     "id": "tradeindia",
@@ -116,6 +124,7 @@
       "Manufacturing",
       "Retail"
     ],
-    "region": "India"
+    "region": "India",
+    "type": "Business Listing"
   }
 ]
