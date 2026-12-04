@@ -11,5 +11,5 @@ services:
     envVars:
       - key: LISTINGFINDER_HOSTED
         value: "1"
-      - key: LISTINGFINDER_PASSWORD
-        generateValue: true
+      - key: LISTINGFINDER_PUBLIC
+        value: "1"

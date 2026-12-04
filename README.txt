@@ -23,8 +23,8 @@ Download history is stored locally and persists across searches and restarts.
 
 Hosted setup
 
-Deploy render.yaml from this repository's main branch on Render. The Blueprint uses a free service in Singapore and generates LISTINGFINDER_PASSWORD. Look up the generated password in the Render Environment tab and use listingfinder as the username at the hosted HTTPS URL. For live Moz metrics, set MOZ_API_TOKEN in Render.
+Deploy render.yaml from this repository's main branch on Render. The Blueprint uses a public free service in Singapore. Visitors can open the HTTPS URL directly. Public searches show the bundled authority scores where available. Visitors can import new scores from their own CSV.
 
 The hosted app keeps its URL when Render sleeps. Allow about a minute for the first request after inactivity. The free deployment stores previous search results, imported scores and Excel download history in this browser. They survive app redeploys and browser restarts. Use the same browser and website URL to retain them. Clearing site data or using another browser starts a new history.
 
-The local launcher keeps using SQLite. An optional hosted DATABASE_URL switches the app to PostgreSQL when history needs to be shared between browsers.
+The local launcher keeps using SQLite. Private hosting can use LISTINGFINDER_PASSWORD and an optional DATABASE_URL for shared PostgreSQL history when LISTINGFINDER_PUBLIC is disabled.

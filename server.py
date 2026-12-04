@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pandas as pd
 from ddgs import DDGS
-from flask import Flask, request, jsonify, send_file
+from flask import Flask, g, request, jsonify, send_file
 from requests import RequestException
 from authority import attach, fill, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
@@ -17,13 +17,16 @@ from engine import BASE, CATS, domain, fetch, reviewed_rows, text, verify
 from upgrade import classify
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
+from threading import BoundedSemaphore
 app=Flask(__name__)
 HOSTED = os.getenv('LISTINGFINDER_HOSTED') == '1' or os.getenv('RENDER') == 'true'
-BROWSER_HISTORY = HOSTED and not os.getenv('DATABASE_URL')
+PUBLIC = HOSTED and os.getenv('LISTINGFINDER_PUBLIC') == '1'
+BROWSER_HISTORY = HOSTED and (PUBLIC or not os.getenv('DATABASE_URL'))
 PASSWORD = os.getenv('LISTINGFINDER_PASSWORD', '').encode()
-if HOSTED and not PASSWORD:
+if HOSTED and not PUBLIC and not PASSWORD:
     raise RuntimeError('Hosted ListingFinder requires LISTINGFINDER_PASSWORD.')
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
+public_network_slots = BoundedSemaphore(2)
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
 LOCATIONS = {*COUNTRIES, 'Global'}
@@ -93,7 +96,7 @@ def browser_history_script():
 
 @app.before_request
 def require_password():
-    if not HOSTED or request.endpoint == 'health':
+    if not HOSTED or PUBLIC or request.endpoint == 'health':
         return None
     credentials = request.authorization
     if credentials and credentials.type == 'basic' and credentials.username == 'listingfinder':
@@ -101,6 +104,20 @@ def require_password():
             return None
     return 'Sign in to ListingFinder.', 401, {'WWW-Authenticate': 'Basic realm="ListingFinder", charset="UTF-8"',
                                              'Cache-Control': 'no-store'}
+
+
+@app.before_request
+def reserve_public_network_slot():
+    if PUBLIC and request.endpoint in ('search', 'metrics'):
+        if not public_network_slots.acquire(blocking=False):
+            return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
+        g.public_network_slot = True
+
+
+@app.teardown_request
+def release_public_network_slot(error):
+    if g.pop('public_network_slot', False):
+        public_network_slots.release()
 
 
 @app.get('/healthz')
@@ -137,6 +154,8 @@ def search():
         ):
             raise ValueError('Select at least one valid location.')
         regions = list(dict.fromkeys(regions))
+        if PUBLIC and len(regions) > 6:
+            raise ValueError('Choose up to six locations per search.')
         industry = data.get('industry', 'Auto')
         if industry not in (*CATS, 'Auto', 'General Business'):
             raise ValueError('Select a valid industry.')
@@ -203,7 +222,10 @@ def search():
         for row in reviewed_rows(industry, domain(url), regions, excluded):
             rows.setdefault(listing_key(row['Submission URL']), row)
         reviewed = len(rows) - discovered_count
-        results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
+        if PUBLIC:
+            results, authority_notice = attach(list(rows.values()), include_saved=False), ''
+        else:
+            results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
         return jsonify(category=industry, rows=[
             dict(row, listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
                  **{'Review status': classify(row)})
@@ -221,6 +243,8 @@ def metrics():
     return jsonify(rows=rows,message=message)
 @app.post('/authority')
 def authority():
+    if PUBLIC:
+        return jsonify(rows=request.json['rows'], message='For new scores, import a bulk checker CSV.')
     rows, message = fill(request.json['rows'], live=True)
     for row in rows:
         row['Review status'] = classify(row)
@@ -254,7 +278,11 @@ def excel_report(allrows):
         for ws in w.sheets.values():
             ws.freeze_panes='A2'; ws.auto_filter.ref=ws.dimensions
             for c in ws[1]: c.fill=PatternFill('solid',fgColor='17263E'); c.font=Font(color='FFFFFF',bold=True)
-            for col in ws.columns: ws.column_dimensions[col[0].column_letter].width=min(65,max(18,max(len(str(c.value or '')) for c in col)+2))
+            for col in ws.columns:
+                for cell in col:
+                    if cell.data_type == 'f':
+                        cell.data_type = 's'
+                ws.column_dimensions[col[0].column_letter].width=min(65,max(18,max(len(str(c.value or '')) for c in col)+2))
     out.seek(0)
     return out
 
@@ -298,11 +326,11 @@ def export():
 @app.post('/import')
 def import_scores():
     d=request.json
-    confirmations, count = import_csv(d['csv'], d.get('checked_on', ''))
-    rows = attach(d['rows'])
+    confirmations, entries = import_csv(d['csv'], d.get('checked_on', ''), persist=not PUBLIC)
+    rows = attach(d['rows'], include_saved=not PUBLIC, imported=entries if PUBLIC else ())
     for row in rows:
         url = row['Submission URL']
         row.update(confirmations.get(page_url(url), confirmations.get(host_key(url), {})))
         row['Review status'] = classify(row)
-    return jsonify(rows=rows, message=f'Imported scores for {count} URLs.')
+    return jsonify(rows=rows, message=f'Imported scores for {len(entries)} URLs.')
 if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.getenv('LISTINGFINDER_PORT', '8765')))

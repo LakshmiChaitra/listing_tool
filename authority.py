@@ -17,6 +17,7 @@ DATABASE = BASE / 'authority.sqlite3'
 METRICS = ('DA', 'PA', 'Spam score')
 PROVIDER = 'DAPA Checker (reported Moz metrics)'
 MOZ = 'Moz API'
+FIELDS = ('url', 'scope', 'host', 'da', 'pa', 'spam', 'provider', 'checked', 'source')
 
 
 def parts(url):
@@ -85,7 +86,7 @@ def _store(db, records):
 def observations():
     snapshots = json.loads((BASE / 'authority_observations.json').read_text())
     return [
-        dict(zip(('url', 'scope', 'host', 'da', 'pa', 'spam', 'provider', 'checked', 'source'), item))
+        dict(zip(FIELDS, item))
         for batch in snapshots for result in batch['results']
         if (item := record(result['url'], 'Homepage',
                            tuple(number(result[key]) for key in ('da', 'pa', 'spam')),
@@ -93,13 +94,15 @@ def observations():
     ]
 
 
-def attach(rows):
+def attach(rows, *, include_saved=True, imported=()):
     by_page, by_home = {}, {}
-    with connect() as db:
-        result = db.execute('SELECT * FROM authority ORDER BY checked')
-        columns = [column[0] for column in result.description]
-        saved = [dict(zip(columns, row)) for row in result]
-    for item in [*observations(), *saved]:
+    saved = []
+    if include_saved:
+        with connect() as db:
+            result = db.execute('SELECT * FROM authority ORDER BY checked')
+            columns = [column[0] for column in result.description]
+            saved = [dict(zip(columns, row)) for row in result]
+    for item in [*observations(), *saved, *(dict(zip(FIELDS, entry)) for entry in imported)]:
         index = by_home if item['scope'] == 'Homepage' else by_page
         key = item['host'] if item['scope'] == 'Homepage' else item['url']
         if key not in index or item['checked'] >= index[key]['checked']:
@@ -114,7 +117,7 @@ def attach(rows):
     return rows
 
 
-def import_csv(content, checked_on=''):
+def import_csv(content, checked_on='', *, persist=True):
     entries, confirmations = [], {}
     for raw in csv.DictReader(io.StringIO(content.lstrip('\ufeff'))):
         row = {key.strip().lower(): value for key, value in raw.items() if key}
@@ -144,9 +147,10 @@ def import_csv(content, checked_on=''):
             confirmations[page_url(url)] = flags
             if not urlsplit(page_url(url)).path.strip('/'):
                 confirmations[host_key(url)] = flags
-    with connect() as db:
-        _store(db, entries)
-    return confirmations, len(entries)
+    if persist:
+        with connect() as db:
+            _store(db, entries)
+    return confirmations, entries
 
 
 def moz_settings():
