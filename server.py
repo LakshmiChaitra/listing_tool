@@ -89,7 +89,15 @@ def remember_discovery(site, industry, regions, found, excluded):
 
 
 @app.get('/')
-def home(): return send_file(BASE/'index.html')
+def home():
+    if not PUBLIC:
+        return send_file(BASE / 'index.html')
+    rows = reviewed_rows('Education', 'grammarworkout.com', ['Global'], {'grammarworkout.com'})
+    results = preview_rows(attach(rows, include_saved=False))
+    payload = json.dumps(results).replace('<', r'\u003c')
+    html = (BASE / 'index.html').read_text(encoding='utf-8')
+    return html.replace('<!-- public-starting-listings -->',
+                        f'<script type="application/json" id="starting-listings">{payload}</script>')
 
 @app.get('/browser-history.js')
 def browser_history_script():

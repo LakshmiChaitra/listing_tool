@@ -24,7 +24,7 @@
 <p>Saved scores appear automatically. For new URLs, refresh with a configured Moz API token, or copy the listing URLs into the <a href="https://padacheckers.com/" target="_blank" rel="noopener noreferrer">bulk checker</a> and import its exported CSV.</p>
 <button type="button" onclick="refreshAuthority()">Refresh DA, PA and Spam Score</button> <button type="button" onclick="copyUrls()">Copy listing URLs</button>
 <p><label>Metrics CSV <input type="file" id="csv" accept=".csv"></label> <label>Checked on <input id="metricdate" type="date"></label> <button type="button" onclick="loadScores()">Import CSV</button></p>
-<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table"></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='';const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');t.replaceChildren();let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Category','Search region','Free evidence','DA','PA','Spam score','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});rows.filter(r=>mode==='free'?r['Review status']==='Verified':mode==='pending'?r['Review status']==='Pending':mode==='rejected'?r['Review status']==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table"></table></div></section></main><!-- public-starting-listings --><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='';const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');t.replaceChildren();let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Category','Search region','Free evidence','DA','PA','Spam score','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});rows.filter(r=>mode==='free'?r['Review status']==='Verified':mode==='pending'?r['Review status']==='Pending':mode==='rejected'?r['Review status']==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':'New for Excel'}
 else if(k==='Free evidence'&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
@@ -234,5 +234,21 @@ $('country-status').hidden=false;
 $('locations').addEventListener('change',updateLocationSelection);
 $('country-search').addEventListener('input',filterCountries);
 updateLocationSelection();
-loadCountries();
-render()</script></html>
+const startingListings=$('starting-listings');
+if(startingListings){
+useBrowserHistory=true;
+rows=JSON.parse(startingListings.textContent);
+if(rows.length){
+try{browserHistory.markStatus(rows)}catch{/* The reviewed example is still available. */}
+$('count').textContent=rows.length;
+$('status').textContent='Showing reviewed Grammar Workout listings. Enter a website to find more options.';
+authorityStatus();
+}
+}
+render();
+loadCountries().then(()=>{
+if(startingListings&&rows.length&&$('url').value==='https://grammarworkout.com/'){
+activeSearchKey=browserHistory.searchKey({url:$('url').value,industry:'Auto',regions:['USA','Global','Canada'],exclude:''});
+}
+});
+</script></html>
