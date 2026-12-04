@@ -1,8 +1,8 @@
 Double-click Start.command on macOS, or run bash Start.command from Terminal. The launcher installs missing Python dependencies and opens the local page when the server is ready. Leave the Terminal window open while using ListingFinder.
 
-Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. With Global selected, some industries have dated publisher references that appear when live search finds no qualifying pages. They remain Pending until independent metrics and confirmation are imported.
+Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. With Global selected, some industries also show dated publisher references alongside live results. They remain Pending until independent metrics and confirmation are imported.
 
-Search automatically scores accessible submission pages. Use Refresh quality scores to retry. No API token is required. Site quality, page readiness, and risk indicators are local heuristics. DA, PA, and Spam Score are available through CSV import. The original exclusions are included.
+Search automatically scores accessible submission pages. Use Refresh quality scores to retry. No API token is required. Site quality, page readiness, and risk indicators are local heuristics. DA, PA, and Spam Score are available through CSV import. Use Additional exclusions to hide specific domains from a search.
 
 DA, PA and Spam Score workflow
 
@@ -11,4 +11,12 @@ DA, PA and Spam Score workflow
 3. For automatic scores on new URLs, copy .env.example to .env, enter your Moz API token in .env, and restart ListingFinder. Find listings and Refresh DA, PA and Spam Score both use the official API when configured. Keep your token in the local file.
 4. Without a token, click Copy listing URLs, paste them in https://padacheckers.com/, run the check and export CSV. Import that file under DA, PA and Spam Score. Enter the check date shown in the report. The app remembers the scores for future searches. Missing provider values stay blank in Excel and appear as N/A on the site.
 5. Review the actual submission route, free option and eligibility. Metrics alone leave a candidate Pending. For independently confirmed listings, the existing CSV format accepts Website (or URL), DA, PA, Spam score, Metric provider, Metric date, Free confirmed, Eligibility confirmed. Use 1 to confirm each check. Existing verification keeps the Spam Score threshold below 10%.
-6. Click Export Excel. The Authority metrics sheet covers all displayed candidates and includes PA scope and provider. Verification, Pending and Rejected keep their existing review views.
+6. Click Export Excel to download new listings from the current search. Sheet1 and Authority metrics include every new listing, with review status, provider and PA scope available in Authority metrics.
+
+Report history
+
+The All listings preview shows discovered listings every time you search, including listings from earlier reports. Searching and previewing leave report history untouched.
+
+The app records a listing when it prepares a download. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
+
+History is shared across searches in this installation and starts with the first report created by this version.

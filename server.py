@@ -1,8 +1,10 @@
 import io
 import os
 import re
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlsplit
+from contextlib import closing
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pandas as pd
 from ddgs import DDGS
@@ -14,6 +16,22 @@ from upgrade import classify
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
 app=Flask(__name__)
+EXPORT_HISTORY = BASE / 'report_history.sqlite3'
+
+
+def listing_key(url):
+    normalized = page_url(url)
+    if not normalized:
+        return ''
+    parsed = urlsplit(normalized)
+    query = [
+        (name, value) for name, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not name.lower().startswith('utm_') and name.lower() not in ('gclid', 'fbclid', 'msclkid')
+    ]
+    return urlunsplit(('https', parsed.netloc.removeprefix('www.'),
+                       parsed.path.rstrip('/') or '/', urlencode(sorted(query)), ''))
+
+
 @app.get('/')
 def home(): return send_file(BASE/'index.html')
 
@@ -58,8 +76,7 @@ def search():
             scores = {key: sum(body.count(word) for word in words) for key, words in CATS.items()}
             industry = max(scores, key=scores.get) if any(scores.values()) else 'General Business'
 
-        excluded = {domain(line) for line in (BASE / 'excluded.txt').read_text().splitlines()}
-        excluded.update((domain(url), domain(final)))
+        excluded = {domain(url), domain(final)}
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
         tasks = []
         for region in regions:
@@ -82,16 +99,19 @@ def search():
                 key = domain(link)
                 if key in excluded:
                     duplicates.add(key)
-                elif key:
-                    candidates.setdefault(key, (link, region, category))
+                elif key and (page := listing_key(link)):
+                    candidates.setdefault(page, (link, region, category))
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             found = list(pool.map(verify, candidates.values()))
-        rows = {row['Website']: row for row in found if row and row['Website'] not in excluded}
-        reviewed = 0
-        if not rows:
-            rows = {row['Website']: row for row in reviewed_rows(industry, domain(url), regions, excluded)}
-            reviewed = len(rows)
+        rows = {}
+        for row in found:
+            if row and row['Website'] not in excluded:
+                rows.setdefault(listing_key(row['Submission URL']), row)
+        live_count = len(rows)
+        for row in reviewed_rows(industry, domain(url), regions, excluded):
+            rows.setdefault(listing_key(row['Submission URL']), row)
+        reviewed = len(rows) - live_count
         results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
         return jsonify(category=industry, rows=[dict(row, **{'Review status': classify(row)}) for row in results],
                        checked=len(candidates), duplicates=len(duplicates), failed_queries=failures,
@@ -110,12 +130,12 @@ def authority():
     for row in rows:
         row['Review status'] = classify(row)
     return jsonify(rows=rows, message=message)
-@app.post('/export')
-def export():
-    allrows=request.json['rows']; rows=[r for r in allrows if classify(r)=='Verified']; df=pd.DataFrame(rows); out=io.BytesIO()
+def excel_report(allrows):
+    rows = [row for row in allrows if classify(row) == 'Verified']
+    out = io.BytesIO()
     with pd.ExcelWriter(out,engine='openpyxl') as w:
-        pd.DataFrame([{'URL':r['Submission URL'],'Industry':r['Category']} for r in rows]).to_excel(w,index=False,sheet_name='Sheet1')
-        pd.DataFrame([{'URL':r['Submission URL'],'Domain Authority (DA)':r.get('DA'),'Page Authority (PA)':r.get('PA'),'Spam Score (%)':r.get('Spam score')} for r in rows]).to_excel(w,index=False,sheet_name='Sheet2')
+        pd.DataFrame([{'URL':r['Submission URL'],'Industry':r.get('Category')} for r in allrows]).to_excel(w,index=False,sheet_name='Sheet1')
+        pd.DataFrame([{'URL':r['Submission URL'],'Domain Authority (DA)':r.get('DA'),'Page Authority (PA)':r.get('PA'),'Spam Score (%)':r.get('Spam score')} for r in allrows]).to_excel(w,index=False,sheet_name='Sheet2')
         pd.DataFrame([{
             'URL': r['Submission URL'], 'Domain Authority (DA)': r.get('DA'),
             'Page Authority (PA)': r.get('PA'), 'PA scope': r.get('PA scope'), 'PA URL': r.get('PA URL'),
@@ -123,14 +143,47 @@ def export():
             'Metric date': r.get('Metric date'), 'Metric source': r.get('Metric source'),
             'Review status': classify(r),
         } for r in allrows]).to_excel(w, index=False, sheet_name='Authority metrics')
-        df.to_excel(w,index=False,sheet_name='Verification')
+        pd.DataFrame(rows).to_excel(w,index=False,sheet_name='Verification')
         pd.DataFrame([r for r in allrows if classify(r)=='Pending']).to_excel(w,index=False,sheet_name='Pending')
         pd.DataFrame([r for r in allrows if classify(r)=='Rejected']).to_excel(w,index=False,sheet_name='Rejected')
         for ws in w.sheets.values():
             ws.freeze_panes='A2'; ws.auto_filter.ref=ws.dimensions
             for c in ws[1]: c.fill=PatternFill('solid',fgColor='17263E'); c.font=Font(color='FFFFFF',bold=True)
             for col in ws.columns: ws.column_dimensions[col[0].column_letter].width=min(65,max(18,max(len(str(c.value or '')) for c in col)+2))
-    out.seek(0); return send_file(out,as_attachment=True,download_name='ListingFinder.xlsx')
+    out.seek(0)
+    return out
+
+
+@app.post('/export')
+def export():
+    payload = request.get_json(silent=True)
+    rows = payload.get('rows') if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return jsonify(error='Provide the listings to export.'), 400
+
+    listings = {}
+    for row in rows:
+        if isinstance(row, dict) and (key := listing_key(row.get('Submission URL'))):
+            listings.setdefault(key, row)
+    if not listings:
+        return jsonify(error='Find listings before downloading a report.'), 400
+
+    with closing(sqlite3.connect(EXPORT_HISTORY, timeout=30)) as history, history:
+        history.execute('CREATE TABLE IF NOT EXISTS exported_listings (url TEXT PRIMARY KEY)')
+        history.execute('BEGIN IMMEDIATE')
+        new_listings = {}
+        for url, row in listings.items():
+            if history.execute('INSERT OR IGNORE INTO exported_listings VALUES (?)', (url,)).rowcount:
+                new_listings[url] = row
+        if not new_listings:
+            return jsonify(error='No new listings to export. All current listings were already included in a report.'), 409
+        response = send_file(excel_report(list(new_listings.values())), as_attachment=True,
+                             download_name='ListingFinder.xlsx')
+        response.headers['X-Exported-Count'] = str(len(new_listings))
+        response.headers['X-Skipped-Count'] = str(len(listings) - len(new_listings))
+    return response
+
+
 @app.post('/import')
 def import_scores():
     d=request.json
