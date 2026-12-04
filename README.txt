@@ -15,7 +15,7 @@ DA, PA and Spam Score workflow
 
 Report history
 
-The All listings preview shows discovered listings every time you search, including listings from earlier reports. Searching and previewing leave report history untouched.
+All listings shows current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
 
 The app records a listing when it prepares a download. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
 

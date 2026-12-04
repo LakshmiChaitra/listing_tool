@@ -4,7 +4,7 @@ import os
 import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pandas as pd
@@ -33,6 +33,44 @@ def listing_key(url):
     ]
     return urlunsplit(('https', parsed.netloc.removeprefix('www.'),
                        parsed.path.rstrip('/') or '/', urlencode(sorted(query)), ''))
+
+
+@contextmanager
+def listing_history():
+    with closing(sqlite3.connect(EXPORT_HISTORY, timeout=30)) as db, db:
+        db.execute('CREATE TABLE IF NOT EXISTS exported_listings (url TEXT PRIMARY KEY)')
+        yield db
+
+
+def download_status(rows):
+    with listing_history() as db:
+        return [
+            db.execute('SELECT 1 FROM exported_listings WHERE url=?', (listing_key(row['Submission URL']),)).fetchone()
+            is not None
+            for row in rows
+        ]
+
+
+def remember_discovery(site, industry, regions, found, excluded):
+    with listing_history() as db:
+        db.execute('''CREATE TABLE IF NOT EXISTS discovered_listings (
+            site TEXT, industry TEXT, region TEXT, url TEXT, listing TEXT,
+            PRIMARY KEY (site, industry, region, url)
+        )''')
+        db.executemany('''INSERT OR REPLACE INTO discovered_listings VALUES (?, ?, ?, ?, ?)''', (
+            (site, industry, row['Search region'], url, json.dumps(row))
+            for url, row in found.items()
+        ))
+        saved = list(db.execute(
+            f"SELECT url, listing FROM discovered_listings WHERE site=? AND industry=? AND region IN ({','.join('?' for _ in regions)}) ORDER BY rowid",
+            (site, industry, *regions),
+        ))
+    for url, listing in saved:
+        if url in found:
+            continue
+        row = json.loads(listing)
+        if row['Website'] not in excluded:
+            found[url] = dict(row, previously_found=True)
 
 
 @app.get('/')
@@ -70,6 +108,8 @@ def search():
         industry = data.get('industry', 'Auto')
         if industry not in (*CATS, 'Auto', 'General Business'):
             raise ValueError('Select a valid industry.')
+        selected_industry = industry
+        site = host_key(url)
 
         body, final, notice = '', url, ''
         if industry == 'Auto':
@@ -77,7 +117,7 @@ def search():
                 page, final = fetch(url)
                 body = text(page).lower()
             except RequestException:
-                if domain(url) == 'grammarworkout.com':
+                if site == 'grammarworkout.com':
                     body = 'education language learning grammar'
                     notice = 'Homepage unavailable. Using saved Grammar Workout notes from 3 Dec 2026.'
                 else:
@@ -90,12 +130,20 @@ def search():
         tasks = []
         for region in regions:
             for category in dict.fromkeys([industry, 'General Business']):
-                niche = 'language learning education' if category == 'Education' and 'language' in body else category
-                tasks.extend((query, region, category) for query in (
-                    f'{niche} free business directory add your business {region}',
-                    f'{niche} independent regional business directory free business listing {region} inurl:add-listing',
-                    f'{niche} community business directory submit business free {region}',
-                ))
+                if category == 'Education':
+                    niche = 'language learning' if site == 'grammarworkout.com' or 'language' in body else 'education'
+                    queries = (
+                        f'{niche} directory submit free learning resource {region}',
+                        f'add an educational website teaching resources directory free submission {region}',
+                        f'submit a {niche} app free software directory {region}',
+                    )
+                else:
+                    queries = (
+                        f'{category} free business directory add your business {region}',
+                        f'{category} independent regional business directory free business listing {region} inurl:add-listing',
+                        f'{category} community business directory submit business free {region}',
+                    )
+                tasks.extend((query, region, category) for query in queries)
 
         candidates, duplicates = {}, set()
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -117,12 +165,16 @@ def search():
         for row in found:
             if row and row['Website'] not in excluded:
                 rows.setdefault(listing_key(row['Submission URL']), row)
-        live_count = len(rows)
+        remember_discovery(site, selected_industry, regions, rows, excluded)
+        discovered_count = len(rows)
         for row in reviewed_rows(industry, domain(url), regions, excluded):
             rows.setdefault(listing_key(row['Submission URL']), row)
-        reviewed = len(rows) - live_count
+        reviewed = len(rows) - discovered_count
         results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
-        return jsonify(category=industry, rows=[dict(row, **{'Review status': classify(row)}) for row in results],
+        return jsonify(category=industry, rows=[
+            dict(row, downloaded=downloaded, **{'Review status': classify(row)})
+            for row, downloaded in zip(results, download_status(results))
+        ],
                        checked=len(candidates), duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
                        authority_notice=authority_notice)
@@ -139,7 +191,16 @@ def authority():
     for row in rows:
         row['Review status'] = classify(row)
     return jsonify(rows=rows, message=message)
+
+
+@app.post('/report-status')
+def report_status():
+    return jsonify(downloaded=download_status(request.json['rows']))
+
+
 def excel_report(allrows):
+    allrows = [{key: value for key, value in row.items() if key not in ('downloaded', 'previously_found')}
+               for row in allrows]
     rows = [row for row in allrows if classify(row) == 'Verified']
     out = io.BytesIO()
     with pd.ExcelWriter(out,engine='openpyxl') as w:
@@ -177,8 +238,7 @@ def export():
     if not listings:
         return jsonify(error='Find listings before downloading a report.'), 400
 
-    with closing(sqlite3.connect(EXPORT_HISTORY, timeout=30)) as history, history:
-        history.execute('CREATE TABLE IF NOT EXISTS exported_listings (url TEXT PRIMARY KEY)')
+    with listing_history() as history:
         history.execute('BEGIN IMMEDIATE')
         new_listings = {}
         for url, row in listings.items():
