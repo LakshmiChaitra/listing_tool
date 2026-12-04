@@ -52,6 +52,34 @@
     "type": "Niche Directory Submission"
   },
   {
+    "id": "thomasnet",
+    "url": "https://www.thomasnet.com/",
+    "submit": "https://www.thomasnet.com/claim",
+    "source": "https://help.thomasnet.com/claim-your-company-profile",
+    "evidence": "Thomas offers a free company profile with a route to add or claim your business.",
+    "checked": "2026-12-04",
+    "requirements": "For industrial suppliers. Create an account with your business email and follow the company verification steps.",
+    "industries": [
+      "Manufacturing"
+    ],
+    "region": "USA",
+    "type": "Business Listing"
+  },
+  {
+    "id": "industrynet",
+    "url": "https://www.industrynet.com/",
+    "submit": "https://www.industrynet.com/marketing/add/",
+    "source": "https://www.industrynet.com/marketing/add/",
+    "evidence": "IndustryNet offers a free Basic Listing through the MNI manufacturers database.",
+    "checked": "2026-12-04",
+    "requirements": "Industrial suppliers can claim an existing profile or apply through MNI. New profiles are subject to approval.",
+    "industries": [
+      "Manufacturing"
+    ],
+    "region": "USA",
+    "type": "Business Listing"
+  },
+  {
     "id": "factodex",
     "url": "https://factodex.com/",
     "submit": "https://factodex.com/pages/apply",
