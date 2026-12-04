@@ -20,3 +20,11 @@ All listings shows current results and matches previously found for the same sit
 The app records a listing when it prepares a download. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
 
 Download history is stored locally and persists across searches and restarts.
+
+Hosted setup
+
+The Render Blueprint uses the free service plan in Singapore and a separate PostgreSQL database (for example, Neon Free). The application retains its onrender.com URL when the free service sleeps. Allow about a minute for the first request after inactivity. PostgreSQL keeps report history, saved search results and imported metrics across restarts and redeploys.
+
+Create a free PostgreSQL database and copy its TLS connection string. In Render, create a Blueprint from this repository's main branch and enter that connection string in the DATABASE_URL secret field. The Blueprint generates LISTINGFINDER_PASSWORD. The app username is listingfinder. Use the generated password from the Render Environment tab to sign in at the HTTPS app URL. Keep credentials in the hosting dashboard. For live Moz metrics, set MOZ_API_TOKEN there.
+
+The local launcher uses its existing SQLite files when DATABASE_URL is unset. A fresh hosted database starts with an empty report history and the bundled provider observations. The local database files stay on your computer.

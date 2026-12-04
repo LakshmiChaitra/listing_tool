@@ -3,7 +3,6 @@ import csv
 import io
 import json
 import os
-import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -11,6 +10,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
+from database import connect as database_connect
 from engine import BASE
 
 DATABASE = BASE / 'authority.sqlite3'
@@ -57,18 +57,14 @@ def number(value):
 
 @contextmanager
 def connect():
-    db = sqlite3.connect(DATABASE)
-    db.row_factory = sqlite3.Row
-    try:
-        with db:
-            db.execute("""CREATE TABLE IF NOT EXISTS authority (
-                url TEXT, scope TEXT, host TEXT, da REAL, pa REAL, spam REAL,
-                provider TEXT, checked TEXT, source TEXT, PRIMARY KEY (url, scope)
-            )""")
-            db.execute("CREATE TABLE IF NOT EXISTS moz_usage (requested TEXT, rows INTEGER)")
-            yield db
-    finally:
-        db.close()
+    with database_connect(DATABASE, lock=724051) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS authority (
+            url TEXT, scope TEXT, host TEXT, da DOUBLE PRECISION, pa DOUBLE PRECISION,
+            spam DOUBLE PRECISION, provider TEXT, checked TEXT, source TEXT,
+            PRIMARY KEY (url, scope)
+        )""")
+        db.execute("CREATE TABLE IF NOT EXISTS moz_usage (requested TEXT, rows INTEGER)")
+        yield db
 
 
 def record(url, scope, values, provider, checked, source=''):
@@ -100,7 +96,9 @@ def observations():
 def attach(rows):
     by_page, by_home = {}, {}
     with connect() as db:
-        saved = list(db.execute('SELECT * FROM authority ORDER BY checked'))
+        result = db.execute('SELECT * FROM authority ORDER BY checked')
+        columns = [column[0] for column in result.description]
+        saved = [dict(zip(columns, row)) for row in result]
     for item in [*observations(), *saved]:
         index = by_home if item['scope'] == 'Homepage' else by_page
         key = item['host'] if item['scope'] == 'Homepage' else item['url']
@@ -184,7 +182,8 @@ def fill(rows, *, live=False):
         return rows, 'Recent Moz metrics are already loaded.'
     stamp = now.isoformat()
     with connect() as db:
-        db.execute('BEGIN IMMEDIATE')
+        if not db.postgres:
+            db.execute('BEGIN IMMEDIATE')
         used, last = db.execute('SELECT COALESCE(SUM(rows), 0), MAX(requested) FROM moz_usage WHERE requested LIKE ?',
                                 (stamp[:7] + '%',)).fetchone()
         if used >= cap:

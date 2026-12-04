@@ -3,22 +3,17 @@ import json, re
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit, urljoin
-import requests, tldextract
+import tldextract
 from bs4 import BeautifulSoup
+from public_web import fetch_html
 BASE=Path(__file__).parent
 extract=tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
 def domain(u):
     x=extract(u); return x.top_domain_under_public_suffix or x.domain
 
 def fetch(u):
-    if urlsplit(u).scheme not in ('http','https'): raise ValueError('HTTP(S) only')
-    with requests.get(u,timeout=6,headers={'User-Agent':'Mozilla/5.0 ListingFinder/1.0'},stream=True) as response:
-        response.raise_for_status()
-        data = bytearray()
-        for chunk in response.iter_content(65536):
-            data.extend(chunk)
-            if len(data)>1500000: break
-        return BeautifulSoup(bytes(data),'html.parser'),response.url
+    data, final = fetch_html(u)
+    return BeautifulSoup(data, 'html.parser'), final
 
 def text(s):
     for tag in s(['script','style','noscript']): tag.decompose()

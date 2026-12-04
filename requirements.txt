@@ -6,3 +6,5 @@ openpyxl
 tldextract
 ddgs
 pypdf
+gunicorn
+psycopg[binary]

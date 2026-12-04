@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: listingfinder
+    runtime: python
+    plan: free
+    branch: main
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 180 server:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: LISTINGFINDER_HOSTED
+        value: "1"
+      - key: LISTINGFINDER_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

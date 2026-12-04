@@ -2,9 +2,9 @@ import io
 import json
 import os
 import re
-import sqlite3
+from secrets import compare_digest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pandas as pd
@@ -12,11 +12,17 @@ from ddgs import DDGS
 from flask import Flask, request, jsonify, send_file
 from requests import RequestException
 from authority import attach, fill, host_key, import_csv, moz_settings, page_url
+from database import connect as database_connect
 from engine import BASE, CATS, domain, fetch, reviewed_rows, text, verify
 from upgrade import classify
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
 app=Flask(__name__)
+HOSTED = os.getenv('LISTINGFINDER_HOSTED') == '1' or os.getenv('RENDER') == 'true'
+PASSWORD = os.getenv('LISTINGFINDER_PASSWORD', '').encode()
+if HOSTED and (not PASSWORD or not os.getenv('DATABASE_URL')):
+    raise RuntimeError('Hosted ListingFinder requires a password and a persistent DATABASE_URL.')
+app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
 LOCATIONS = {*COUNTRIES, 'Global'}
@@ -37,7 +43,7 @@ def listing_key(url):
 
 @contextmanager
 def listing_history():
-    with closing(sqlite3.connect(EXPORT_HISTORY, timeout=30)) as db, db:
+    with database_connect(EXPORT_HISTORY, lock=724052) as db:
         db.execute('CREATE TABLE IF NOT EXISTS exported_listings (url TEXT PRIMARY KEY)')
         yield db
 
@@ -57,12 +63,13 @@ def remember_discovery(site, industry, regions, found, excluded):
             site TEXT, industry TEXT, region TEXT, url TEXT, listing TEXT,
             PRIMARY KEY (site, industry, region, url)
         )''')
-        db.executemany('''INSERT OR REPLACE INTO discovered_listings VALUES (?, ?, ?, ?, ?)''', (
+        db.executemany('''INSERT INTO discovered_listings VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (site, industry, region, url) DO UPDATE SET listing=excluded.listing''', (
             (site, industry, row['Search region'], url, json.dumps(row))
             for url, row in found.items()
         ))
         saved = list(db.execute(
-            f"SELECT url, listing FROM discovered_listings WHERE site=? AND industry=? AND region IN ({','.join('?' for _ in regions)}) ORDER BY rowid",
+            f"SELECT url, listing FROM discovered_listings WHERE site=? AND industry=? AND region IN ({','.join('?' for _ in regions)}) ORDER BY url",
             (site, industry, *regions),
         ))
     for url, listing in saved:
@@ -75,6 +82,24 @@ def remember_discovery(site, industry, regions, found, excluded):
 
 @app.get('/')
 def home(): return send_file(BASE/'index.html')
+
+
+@app.before_request
+def require_password():
+    if not HOSTED or request.endpoint == 'health':
+        return None
+    credentials = request.authorization
+    if credentials and credentials.type == 'basic' and credentials.username == 'listingfinder':
+        if compare_digest((credentials.password or '').encode(), PASSWORD):
+            return None
+    return 'Sign in to ListingFinder.', 401, {'WWW-Authenticate': 'Basic realm="ListingFinder", charset="UTF-8"',
+                                             'Cache-Control': 'no-store'}
+
+
+@app.get('/healthz')
+def health():
+    return 'ok'
+
 
 @app.get('/locations')
 def locations():
@@ -239,10 +264,11 @@ def export():
         return jsonify(error='Find listings before downloading a report.'), 400
 
     with listing_history() as history:
-        history.execute('BEGIN IMMEDIATE')
+        if not history.postgres:
+            history.execute('BEGIN IMMEDIATE')
         new_listings = {}
         for url, row in listings.items():
-            if history.execute('INSERT OR IGNORE INTO exported_listings VALUES (?)', (url,)).rowcount:
+            if history.execute('INSERT INTO exported_listings VALUES (?) ON CONFLICT (url) DO NOTHING', (url,)).rowcount:
                 new_listings[url] = row
         if not new_listings:
             return jsonify(error='No new listings to export. All current listings were already included in a report.'), 409
