@@ -3,7 +3,7 @@ import json
 import os
 import re
 from secrets import compare_digest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -27,6 +27,8 @@ if HOSTED and not PUBLIC and not PASSWORD:
     raise RuntimeError('Hosted ListingFinder requires LISTINGFINDER_PASSWORD.')
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 public_network_slots = BoundedSemaphore(2)
+public_search_pool = ThreadPoolExecutor(max_workers=8)
+public_page_pool = ThreadPoolExecutor(max_workers=10)
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
 LOCATIONS = {*COUNTRIES, 'Global'}
@@ -127,7 +129,17 @@ def health():
 
 @app.get('/locations')
 def locations():
-    return jsonify(COUNTRIES)
+    response = jsonify(COUNTRIES)
+    response.headers['X-ListingFinder-Browser-History'] = '1' if BROWSER_HISTORY else '0'
+    return response
+
+
+def public_results(pool, action, items, timeout):
+    futures = [pool.submit(action, item) for item in items]
+    finished, pending = wait(futures, timeout=timeout)
+    for future in pending:
+        future.cancel()
+    return [future.result() for future in futures if future in finished], len(pending)
 
 def search_query(task):
     query, region, category = task
@@ -164,14 +176,19 @@ def search():
 
         body, final, notice = '', url, ''
         if industry == 'Auto':
-            try:
-                page, final = fetch(url)
-                body = text(page).lower()
-            except RequestException:
-                if site == 'grammarworkout.com':
-                    body = 'education language learning grammar'
-                    notice = 'Homepage unavailable. Using saved Grammar Workout notes from 3 Dec 2026.'
-                else:
+            if site == 'grammarworkout.com':
+                body = 'education language learning grammar'
+            else:
+                try:
+                    if PUBLIC:
+                        pages, _ = public_results(public_page_pool, fetch, [url], timeout=4)
+                        if not pages:
+                            raise RequestException('Homepage took too long.')
+                        page, final = pages[0]
+                    else:
+                        page, final = fetch(url)
+                    body = text(page).lower()
+                except RequestException:
                     notice = 'Homepage unavailable. Searching General Business. Select an industry for more relevant results.'
             scores = {key: sum(body.count(word) for word in words) for key, words in CATS.items()}
             industry = max(scores, key=scores.get) if any(scores.values()) else 'General Business'
@@ -197,9 +214,13 @@ def search():
                 tasks.extend((query, region, category) for query in queries)
 
         candidates, duplicates = {}, set()
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            search_results = list(pool.map(search_query, tasks))
-        failures = sum(failed for _, failed in search_results)
+        timed_out = 0
+        if PUBLIC:
+            search_results, timed_out = public_results(public_search_pool, search_query, tasks, timeout=12)
+        else:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                search_results = list(pool.map(search_query, tasks))
+        failures = timed_out + sum(failed for _, failed in search_results)
         for hits, _ in search_results:
             for link, region, category in hits:
                 if not link.startswith(('https://', 'http://')):
@@ -210,8 +231,12 @@ def search():
                 elif key and (page := listing_key(link)):
                     candidates.setdefault(page, (link, region, category))
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            found = list(pool.map(verify, candidates.values()))
+        unchecked = 0
+        if PUBLIC:
+            found, unchecked = public_results(public_page_pool, verify, candidates.values(), timeout=14)
+        else:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                found = list(pool.map(verify, candidates.values()))
         rows = {}
         for row in found:
             if row and row['Website'] not in excluded:
@@ -231,7 +256,7 @@ def search():
                  **{'Review status': classify(row)})
             for row, downloaded in zip(results, download_status(results))
         ],
-                       checked=len(candidates), duplicates=len(duplicates), failed_queries=failures,
+                       checked=len(found), unchecked=unchecked, duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:
