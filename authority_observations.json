@@ -1,0 +1,108 @@
+[
+  {
+    "provider": "DAPA Checker (reported Moz metrics)",
+    "source": "https://padacheckers.com/",
+    "retrieved": "2026-12-03T11:53:28+00:00",
+    "pa_scope": "Homepage",
+    "results": [
+      {
+        "url": "https://manufacturers.directory/",
+        "da": 14,
+        "pa": 33,
+        "spam": 1
+      },
+      {
+        "url": "https://www.link-b2b.com/",
+        "da": 2,
+        "pa": 40,
+        "spam": 2
+      },
+      {
+        "url": "https://www.industorya.com/",
+        "da": 12,
+        "pa": 29,
+        "spam": null
+      },
+      {
+        "url": "https://factodex.com/",
+        "da": 2,
+        "pa": 12,
+        "spam": null
+      },
+      {
+        "url": "https://www.merlot.org/",
+        "da": 58,
+        "pa": 59,
+        "spam": 5
+      },
+      {
+        "url": "https://alternativeto.net/",
+        "da": 86,
+        "pa": 68,
+        "spam": 1
+      },
+      {
+        "url": "https://www.producthunt.com/",
+        "da": 90,
+        "pa": 72,
+        "spam": 1
+      },
+      {
+        "url": "https://www.launchingnext.com/",
+        "da": 39,
+        "pa": 49,
+        "spam": 2
+      },
+      {
+        "url": "https://addyp.com/",
+        "da": 36,
+        "pa": 51,
+        "spam": 2
+      },
+      {
+        "url": "https://submitx.com/",
+        "da": 29,
+        "pa": 52,
+        "spam": 7
+      }
+    ]
+  },
+  {
+    "provider": "DAPA Checker (reported Moz metrics)",
+    "source": "https://padacheckers.com/",
+    "retrieved": "2026-12-04",
+    "pa_scope": "Homepage",
+    "results": [
+      {
+        "url": "https://www.ontoplist.com/",
+        "da": 49,
+        "pa": 64,
+        "spam": 2
+      },
+      {
+        "url": "https://cabusiness.app/",
+        "da": 8,
+        "pa": 17,
+        "spam": null
+      },
+      {
+        "url": "https://www.thewebhospitality.com/",
+        "da": 63,
+        "pa": 48,
+        "spam": 2
+      },
+      {
+        "url": "https://digitalmarkethubs.com/",
+        "da": 17,
+        "pa": 44,
+        "spam": 3
+      },
+      {
+        "url": "https://www.acompio.ca/",
+        "da": 32,
+        "pa": 42,
+        "spam": 12
+      }
+    ]
+  }
+]

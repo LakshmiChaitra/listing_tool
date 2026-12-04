@@ -1,0 +1,144 @@
+import io
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
+
+import pandas as pd
+from ddgs import DDGS
+from flask import Flask, request, jsonify, send_file
+from requests import RequestException
+from authority import attach, fill, host_key, import_csv, moz_settings, page_url
+from engine import BASE, CATS, domain, fetch, reviewed_rows, text, verify
+from upgrade import classify
+from metrics import enrich
+from openpyxl.styles import Font, PatternFill
+app=Flask(__name__)
+@app.get('/')
+def home(): return send_file(BASE/'index.html')
+
+def search_query(task):
+    query, region, category = task
+    try:
+        hits = DDGS(timeout=5).text(query, max_results=8)
+    except Exception:
+        return [], True
+    return [(hit.get('href', ''), region, category) for hit in hits], False
+
+@app.post('/search')
+def search():
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get('url'), str):
+            raise ValueError('Enter a website URL.')
+        website = data['url'].strip()
+        url = website if '://' in website else 'https://' + website
+        parsed = urlsplit(url)
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname or '.' not in parsed.hostname:
+            raise ValueError('Enter a valid website URL.')
+        regions = data.get('regions')
+        if not isinstance(regions, list) or not regions or any(region not in ('USA', 'Canada', 'Global') for region in regions):
+            raise ValueError('Select at least one valid region.')
+        regions = list(dict.fromkeys(regions))
+        industry = data.get('industry', 'Auto')
+        if industry not in (*CATS, 'Auto', 'General Business'):
+            raise ValueError('Select a valid industry.')
+
+        body, final, notice = '', url, ''
+        if industry == 'Auto':
+            try:
+                page, final = fetch(url)
+                body = text(page).lower()
+            except RequestException:
+                if domain(url) == 'grammarworkout.com':
+                    body = 'education language learning grammar'
+                    notice = 'Homepage unavailable. Using saved Grammar Workout notes from 3 Dec 2026.'
+                else:
+                    notice = 'Homepage unavailable. Searching General Business. Select an industry for more relevant results.'
+            scores = {key: sum(body.count(word) for word in words) for key, words in CATS.items()}
+            industry = max(scores, key=scores.get) if any(scores.values()) else 'General Business'
+
+        excluded = {domain(line) for line in (BASE / 'excluded.txt').read_text().splitlines()}
+        excluded.update((domain(url), domain(final)))
+        excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
+        tasks = []
+        for region in regions:
+            for category in dict.fromkeys([industry, 'General Business']):
+                niche = 'language learning education' if category == 'Education' and 'language' in body else category
+                tasks.extend((query, region, category) for query in (
+                    f'{niche} free business directory add your business {region}',
+                    f'{niche} independent regional business directory free business listing {region} inurl:add-listing',
+                    f'{niche} community business directory submit business free {region}',
+                ))
+
+        candidates, duplicates = {}, set()
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            search_results = list(pool.map(search_query, tasks))
+        failures = sum(failed for _, failed in search_results)
+        for hits, _ in search_results:
+            for link, region, category in hits:
+                if not link.startswith(('https://', 'http://')):
+                    continue
+                key = domain(link)
+                if key in excluded:
+                    duplicates.add(key)
+                elif key:
+                    candidates.setdefault(key, (link, region, category))
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            found = list(pool.map(verify, candidates.values()))
+        rows = {row['Website']: row for row in found if row and row['Website'] not in excluded}
+        reviewed = 0
+        if not rows:
+            rows = {row['Website']: row for row in reviewed_rows(industry, domain(url), regions, excluded)}
+            reviewed = len(rows)
+        results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
+        return jsonify(category=industry, rows=[dict(row, **{'Review status': classify(row)}) for row in results],
+                       checked=len(candidates), duplicates=len(duplicates), failed_queries=failures,
+                       total_queries=len(tasks), reviewed=reviewed, notice=notice,
+                       authority_notice=authority_notice)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+@app.post('/metrics')
+def metrics():
+    d=request.json
+    rows,message=enrich(d['rows'],d.get('token',''),d.get('limit',10))
+    return jsonify(rows=rows,message=message)
+@app.post('/authority')
+def authority():
+    rows, message = fill(request.json['rows'], live=True)
+    for row in rows:
+        row['Review status'] = classify(row)
+    return jsonify(rows=rows, message=message)
+@app.post('/export')
+def export():
+    allrows=request.json['rows']; rows=[r for r in allrows if classify(r)=='Verified']; df=pd.DataFrame(rows); out=io.BytesIO()
+    with pd.ExcelWriter(out,engine='openpyxl') as w:
+        pd.DataFrame([{'URL':r['Submission URL'],'Industry':r['Category']} for r in rows]).to_excel(w,index=False,sheet_name='Sheet1')
+        pd.DataFrame([{'URL':r['Submission URL'],'Domain Authority (DA)':r.get('DA'),'Page Authority (PA)':r.get('PA'),'Spam Score (%)':r.get('Spam score')} for r in rows]).to_excel(w,index=False,sheet_name='Sheet2')
+        pd.DataFrame([{
+            'URL': r['Submission URL'], 'Domain Authority (DA)': r.get('DA'),
+            'Page Authority (PA)': r.get('PA'), 'PA scope': r.get('PA scope'), 'PA URL': r.get('PA URL'),
+            'Spam Score (%)': r.get('Spam score'), 'Metric provider': r.get('Metric provider'),
+            'Metric date': r.get('Metric date'), 'Metric source': r.get('Metric source'),
+            'Review status': classify(r),
+        } for r in allrows]).to_excel(w, index=False, sheet_name='Authority metrics')
+        df.to_excel(w,index=False,sheet_name='Verification')
+        pd.DataFrame([r for r in allrows if classify(r)=='Pending']).to_excel(w,index=False,sheet_name='Pending')
+        pd.DataFrame([r for r in allrows if classify(r)=='Rejected']).to_excel(w,index=False,sheet_name='Rejected')
+        for ws in w.sheets.values():
+            ws.freeze_panes='A2'; ws.auto_filter.ref=ws.dimensions
+            for c in ws[1]: c.fill=PatternFill('solid',fgColor='17263E'); c.font=Font(color='FFFFFF',bold=True)
+            for col in ws.columns: ws.column_dimensions[col[0].column_letter].width=min(65,max(18,max(len(str(c.value or '')) for c in col)+2))
+    out.seek(0); return send_file(out,as_attachment=True,download_name='ListingFinder.xlsx')
+@app.post('/import')
+def import_scores():
+    d=request.json
+    confirmations, count = import_csv(d['csv'], d.get('checked_on', ''))
+    rows = attach(d['rows'])
+    for row in rows:
+        url = row['Submission URL']
+        row.update(confirmations.get(page_url(url), confirmations.get(host_key(url), {})))
+        row['Review status'] = classify(row)
+    return jsonify(rows=rows, message=f'Imported scores for {count} URLs.')
+if __name__=='__main__': app.run(host='127.0.0.1',port=int(os.getenv('LISTINGFINDER_PORT', '8765')))

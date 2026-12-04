@@ -1,0 +1,86 @@
+[
+  {
+    "id": "merlot",
+    "url": "https://www.merlot.org/",
+    "submit": "https://www.merlot.org/",
+    "source": "https://info.merlot.org/merlothelp/Membership.htm",
+    "evidence": "Members can contribute learning resources. Membership has no fee.",
+    "checked": "2026-12-03",
+    "requirements": "Create a free member account, then use Add a Material. Describe the educational resource and its access conditions accurately.",
+    "industries": [
+      "Education"
+    ]
+  },
+  {
+    "id": "alternativeto",
+    "url": "https://alternativeto.net/",
+    "submit": "https://alternativeto.net/faq/#add-a-new-application",
+    "source": "https://alternativeto.net/faq/",
+    "evidence": "An unpaid submission queue is available. Optional priority review costs extra.",
+    "checked": "2026-12-03",
+    "requirements": "Verified personal email and a usable app supporting English. Use Suggest new application after signing in.",
+    "industries": [
+      "Technology"
+    ]
+  },
+  {
+    "id": "producthunt",
+    "url": "https://www.producthunt.com/",
+    "submit": "https://www.producthunt.com/",
+    "source": "https://help.producthunt.com/en/articles/17734306-1-how-product-hunt-works",
+    "evidence": "Submitting and launching a product costs nothing.",
+    "checked": "2026-12-03",
+    "requirements": "Personal account with verified email. Prepare a tagline, description, logo, screenshot, and launch tags.",
+    "industries": [
+      "Technology"
+    ]
+  },
+  {
+    "id": "launchingnext",
+    "url": "https://www.launchingnext.com/",
+    "submit": "https://www.launchingnext.com/submit/",
+    "source": "https://www.launchingnext.com/submit/?via=launchdb",
+    "evidence": "The standard submission is free; expedited consideration is a paid upgrade.",
+    "checked": "2026-12-03",
+    "requirements": "A startup URL, short headline, description, tags, and submitter details.",
+    "industries": [
+      "Technology"
+    ]
+  },
+  {
+    "id": "factodex",
+    "url": "https://factodex.com/",
+    "submit": "https://factodex.com/pages/apply",
+    "source": "https://factodex.com/pages/apply",
+    "evidence": "The publisher states that manufacturer listing, profile creation, verification, publication, and yearly renewal are free.",
+    "checked": "2026-12-03",
+    "requirements": "A real manufacturing facility and business registration evidence. Resellers and trading-only companies do not qualify.",
+    "industries": [
+      "Manufacturing"
+    ]
+  },
+  {
+    "id": "industorya",
+    "url": "https://www.industorya.com/",
+    "submit": "https://www.industorya.com/en/account/register.php",
+    "source": "https://www.industorya.com/en/a-propos",
+    "evidence": "Industrial suppliers can publish a company profile for free; extra content and promotion features are optional paid additions.",
+    "checked": "2026-12-03",
+    "requirements": "Create an account, complete a relevant industrial supplier profile, and submit it for manual review.",
+    "industries": [
+      "Manufacturing"
+    ]
+  },
+  {
+    "id": "linkb2b",
+    "url": "https://www.link-b2b.com/",
+    "submit": "https://www.link-b2b.com/about.html",
+    "source": "https://www.link-b2b.com/about.html",
+    "evidence": "The publisher describes its industrial manufacturer and supplier listing service as free.",
+    "checked": "2026-12-03",
+    "requirements": "Industrial products manufacturers and suppliers. Follow the contact or email instructions on the About page.",
+    "industries": [
+      "Manufacturing"
+    ]
+  }
+]
