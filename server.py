@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 import sqlite3
@@ -17,6 +18,8 @@ from metrics import enrich
 from openpyxl.styles import Font, PatternFill
 app=Flask(__name__)
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
+COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
+LOCATIONS = {*COUNTRIES, 'Global'}
 
 
 def listing_key(url):
@@ -34,6 +37,10 @@ def listing_key(url):
 
 @app.get('/')
 def home(): return send_file(BASE/'index.html')
+
+@app.get('/locations')
+def locations():
+    return jsonify(COUNTRIES)
 
 def search_query(task):
     query, region, category = task
@@ -55,8 +62,10 @@ def search():
         if parsed.scheme not in ('http', 'https') or not parsed.hostname or '.' not in parsed.hostname:
             raise ValueError('Enter a valid website URL.')
         regions = data.get('regions')
-        if not isinstance(regions, list) or not regions or any(region not in ('USA', 'Canada', 'Global') for region in regions):
-            raise ValueError('Select at least one valid region.')
+        if not isinstance(regions, list) or not regions or any(
+            not isinstance(region, str) or region not in LOCATIONS for region in regions
+        ):
+            raise ValueError('Select at least one valid location.')
         regions = list(dict.fromkeys(regions))
         industry = data.get('industry', 'Auto')
         if industry not in (*CATS, 'Auto', 'General Business'):

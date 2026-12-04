@@ -1,4 +1,26 @@
-<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}aside{position:fixed;width:230px;height:100vh;background:#121e32;padding:28px}main{margin-left:230px;padding:40px}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section,.card{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav button{display:block;width:100%;margin:8px 0;background:transparent;text-align:left}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav><button onclick="view('all')">All listings</button><button onclick="view('free')">Verified listings</button><button onclick="view('pending')">Pending verification</button><button onclick="view('rejected')">Rejected</button><button onclick="view('metrics')">SEO analysis</button><button onclick="document.querySelector('#exclude').focus()">Existing listings</button></nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" value="https://grammarworkout.com/"><button id="go" onclick="run()">Find listings</button><p><select id="industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select> <label><input type="checkbox" value="USA" checked>USA</label><label><input type="checkbox" value="Canada" checked>Canada</label><label><input type="checkbox" value="Global" checked>Global</label></p><details><summary>Additional exclusions</summary><textarea id="exclude" placeholder="Paste URLs you want to exclude from this search"></textarea></details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Free evidence found<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section><h2 id="heading">Listing opportunities</h2><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><details open><summary>DA, PA and Spam Score</summary>
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}aside{position:fixed;width:230px;height:100vh;background:#121e32;padding:28px}main{margin-left:230px;padding:40px}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section,.card{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav button{display:block;width:100%;margin:8px 0;background:transparent;text-align:left}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
+#locations{flex:0 1 340px;min-width:min(100%,240px);border:1px solid #405474;border-radius:8px;background:#0e192b}
+#locations summary{cursor:pointer;padding:12px}#location-selection{font-size:12px}
+.location-menu{padding:0 12px 10px}.location-menu input[type=search]{width:100%;margin:2px 0 6px}
+.location-menu label{display:flex;align-items:center;gap:8px;margin:0;padding:5px 0;cursor:pointer}
+.location-menu label[hidden],.location-menu p[hidden]{display:none}
+#pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
+#country-list{max-height:230px;overflow:auto}
+@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav><button onclick="view('all')">All listings</button><button onclick="view('free')">Verified listings</button><button onclick="view('pending')">Pending verification</button><button onclick="view('rejected')">Rejected</button><button onclick="view('metrics')">SEO analysis</button><button onclick="document.querySelector('#exclude').focus()">Existing listings</button></nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" value="https://grammarworkout.com/"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select>
+<details id="locations">
+<summary>Locations <small id="location-selection"></small></summary>
+<div class="location-menu">
+<input type="search" id="country-search" aria-label="Search countries" placeholder="Search countries">
+<div id="pinned-locations">
+<label><input type="checkbox" value="India">India</label>
+<label><input type="checkbox" value="USA" checked>USA</label>
+<label><input type="checkbox" value="Global" checked>Global</label>
+</div>
+<div id="country-list"></div>
+<p id="country-status" role="status" hidden></p>
+</div>
+</details>
+</div><details><summary>Additional exclusions</summary><textarea id="exclude" placeholder="Paste URLs you want to exclude from this search"></textarea></details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Free evidence found<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section><h2 id="heading">Listing opportunities</h2><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><details open><summary>DA, PA and Spam Score</summary>
 <p>Saved scores appear automatically. For new URLs, refresh with a configured Moz API token, or copy the listing URLs into the <a href="https://padacheckers.com/" target="_blank" rel="noopener noreferrer">bulk checker</a> and import its exported CSV.</p>
 <button type="button" onclick="refreshAuthority()">Refresh DA, PA and Spam Score</button> <button type="button" onclick="copyUrls()">Copy listing URLs</button>
 <p><label>Metrics CSV <input type="file" id="csv" accept=".csv"></label> <label>Checked on <input id="metricdate" type="date"></label> <button type="button" onclick="loadScores()">Import CSV</button></p>
@@ -6,7 +28,7 @@
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
-}else c.textContent=r[k]??'N/A'})})}async function run(){let regions=[...document.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);if(!regions.length){$('status').textContent='Select a region';return}$('go').disabled=true;$('status').textContent='Searching and checking listing pages…';try{let res=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('url').value,industry:$('industry').value,regions,exclude:$('exclude').value})});let d=await res.json();if(!res.ok)throw Error(d.error||'Search failed. Try again.');rows=d.rows;authorityStatus(d.authority_notice);$('checked').textContent=d.checked;$('count').textContent=rows.length;$('dupes').textContent=d.duplicates;const messages=['Industry: '+d.category,d.notice];
+}else c.textContent=r[k]??'N/A'})})}async function run(){let regions=selectedLocations();if(!regions.length){$('status').textContent='Select a location';return}$('go').disabled=true;$('status').textContent='Searching and checking listing pages…';try{let res=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('url').value,industry:$('industry').value,regions,exclude:$('exclude').value})});let d=await res.json();if(!res.ok)throw Error(d.error||'Search failed. Try again.');rows=d.rows;authorityStatus(d.authority_notice);$('checked').textContent=d.checked;$('count').textContent=rows.length;$('dupes').textContent=d.duplicates;const messages=['Industry: '+d.category,d.notice];
 if(d.failed_queries===d.total_queries)messages.push('Live search is unavailable.');
 else if(d.failed_queries)messages.push(d.failed_queries+' of '+d.total_queries+' live queries failed.');
 if(d.reviewed)messages.push('Includes '+d.reviewed+' previously reviewed opportunities.');
@@ -60,4 +82,51 @@ if(!file){authorityStatus('Choose a CSV file.');return}
 try{await authorityRequest('/import',{rows,csv:await file.text(),checked_on:$('metricdate').value})}
 catch(error){authorityStatus(error.message)}
 }
+function selectedLocations(){
+return [...document.querySelectorAll('#locations input[type=checkbox]:checked')].map(input=>input.value);
+}
+function updateLocationSelection(){
+const selected=selectedLocations();
+$('location-selection').textContent=selected.length<=3?selected.join(', '):selected.length+' selected';
+}
+function filterCountries(){
+const normalize=text=>text.normalize('NFD').replace(/\p{Diacritic}/gu,'').trim().toLowerCase();
+const query=normalize($('country-search').value);
+let visible=0;
+for(const label of $('country-list').children){
+label.hidden=!normalize(label.textContent).includes(query);
+if(!label.hidden)visible++;
+}
+if(!$('country-list').children.length)return;
+$('country-status').textContent=visible?'':'No other countries match.';
+$('country-status').hidden=visible>0;
+}
+async function loadCountries(){
+$('go').disabled=true;
+try{
+const response=await fetch('/locations');
+if(!response.ok)throw Error('Could not load countries.');
+const countries=await response.json();
+const pinned=new Set([...$('pinned-locations').querySelectorAll('input')].map(input=>input.value));
+for(const country of countries){
+if(pinned.has(country))continue;
+const label=document.createElement('label');
+const input=document.createElement('input');
+input.type='checkbox';
+input.value=country;
+input.checked=country==='Canada';
+label.append(input,country);
+$('country-list').append(label);
+}
+updateLocationSelection();
+filterCountries();
+}catch(error){
+$('country-status').textContent='Could not load the country list. Reload to try again.';
+$('country-status').hidden=false;
+}finally{$('go').disabled=false}
+}
+$('locations').addEventListener('change',updateLocationSelection);
+$('country-search').addEventListener('input',filterCountries);
+updateLocationSelection();
+loadCountries();
 render()</script></html>

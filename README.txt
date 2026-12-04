@@ -6,7 +6,7 @@ Search automatically scores accessible submission pages. Use Refresh quality sco
 
 DA, PA and Spam Score workflow
 
-1. Add your website, choose an industry and regions, then click Find listings.
+1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings.
 2. Open SEO analysis or All listings to see scores. Saved scores load automatically. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
 3. For automatic scores on new URLs, copy .env.example to .env, enter your Moz API token in .env, and restart ListingFinder. Find listings and Refresh DA, PA and Spam Score both use the official API when configured. Keep your token in the local file.
 4. Without a token, click Copy listing URLs, paste them in https://padacheckers.com/, run the check and export CSV. Import that file under DA, PA and Spam Score. Enter the check date shown in the report. The app remembers the scores for future searches. Missing provider values stay blank in Excel and appear as N/A on the site.
