@@ -1,6 +1,8 @@
 const browserHistory = (() => {
     const downloadsKey = 'listingfinder:downloads:v1';
     const metricsKey = 'listingfinder:metrics:v1';
+    const existingSitesKey = 'listingfinder:existing-sites:v1';
+    const reviewsKey = 'listingfinder:confirmed:v1';
     const metricFields = ['DA', 'PA', 'Spam score', 'Metric provider', 'Metric date', 'Metric source',
                           'PA scope', 'PA URL', 'Trust review note', 'Trust evidence URL'];
 
@@ -20,10 +22,11 @@ const browserHistory = (() => {
         }
     }
 
-    function searchKey({url, industry, regions, exclude, submission_type}) {
+    function searchKey({url, industry, regions, exclude, existing_sites, submission_type}) {
         const address = new URL(url.includes('://') ? url : 'https://' + url);
         return 'listingfinder:search:v2:' + JSON.stringify([
-            address.hostname.replace(/^www\./, ''), industry, [...regions].sort(), exclude.trim(), submission_type || '',
+            address.hostname.replace(/^www\./, ''), industry, [...regions].sort(),
+            existing_sites?.join('\n') || exclude.trim(), submission_type || '',
         ]);
     }
 
@@ -89,5 +92,25 @@ const browserHistory = (() => {
         return navigator.locks ? navigator.locks.request(downloadsKey, prepare) : prepare();
     }
 
-    return {downloadsKey, searchKey, mergeSearch, saveSearch, saveMetrics, markStatus, prepareDownload};
+    function domainInputs(text) {
+        const hosts = new Set();
+        for (const token of text.split(/[\s,;"'<>()[\]{}]+/u)) {
+            if (!token || (token.includes('@') && !token.includes('://'))) continue;
+            try {
+                const url = new URL(token.includes('://') ? token : 'https://' + token);
+                if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
+                    url.hostname.includes('.')) {
+                    hosts.add(url.hostname.toLowerCase().replace(/\.$/, ''));
+                }
+            } catch {}
+        }
+        return [...hosts];
+    }
+
+    return {
+        downloadsKey, searchKey, mergeSearch, saveSearch, saveMetrics, markStatus, prepareDownload, domainInputs,
+        existingSitesKey, existingSites: () => read(existingSitesKey, []),
+        saveExistingSites: domains => write(existingSitesKey, domains),
+        reviews: () => read(reviewsKey, []), saveReviews: keys => write(reviewsKey, keys),
+    };
 })();

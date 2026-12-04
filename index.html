@@ -1,4 +1,10 @@
-<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}aside{position:fixed;width:230px;height:100vh;background:#121e32;padding:28px}main{margin-left:230px;padding:40px}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section,.card{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav button{display:block;width:100%;margin:8px 0;background:transparent;text-align:left}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}aside{position:fixed;width:230px;height:100vh;overflow:auto;background:#121e32;padding:28px}main{margin-left:230px;padding:40px}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section,.card{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav button{display:block;width:100%;margin:8px 0;background:transparent;text-align:left}
+nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
+#existing-panel textarea{display:block;margin:10px 0}
+#existing-panel summary{cursor:pointer}
+#results{scroll-margin-top:16px}
+#guide{max-width:70ch}
+.review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
 #locations{flex:0 1 340px;min-width:min(100%,240px);border:1px solid #405474;border-radius:8px;background:#0e192b}
 #locations summary{cursor:pointer;padding:12px}#location-selection{font-size:12px}
 .location-menu{padding:0 12px 10px}.location-menu input[type=search]{width:100%;margin:2px 0 6px}
@@ -6,7 +12,15 @@
 .location-menu label[hidden],.location-menu p[hidden]{display:none}
 #pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
 #country-list{max-height:230px;overflow:auto}
-@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav><button onclick="view('all')">All listings</button><button onclick="view('new')">New for Excel</button><button onclick="view('free')">Verified listings</button><button onclick="view('pending')">Pending verification</button><button onclick="view('rejected')">Rejected</button><button onclick="view('metrics')">SEO analysis</button><button onclick="document.querySelector('#exclude').focus()">Existing listings</button></nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="">General discovery</option></select></label>
+@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav aria-label="Listing views">
+<button type="button" data-view="all" onclick="view('all',true)">All listings</button>
+<button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
+<button type="button" data-view="free" onclick="view('free',true)">Verified listings</button>
+<button type="button" data-view="pending" onclick="view('pending',true)">Pending verification</button>
+<button type="button" data-view="rejected" onclick="view('rejected',true)">Rejected</button>
+<button type="button" data-view="metrics" onclick="view('metrics',true)">SEO analysis</button>
+<button type="button" data-view="existing" onclick="openExistingSites()">Existing listings</button>
+</nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="">General discovery</option></select></label>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -20,17 +34,86 @@
 <p id="country-status" role="status" hidden></p>
 </div>
 </details>
-</div><details><summary>Additional exclusions</summary><textarea id="exclude" placeholder="Paste URLs you want to exclude from this search"></textarea></details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section><h2 id="heading">Listing opportunities</h2><p>DA 20+ · PA 15+ · Spam Score 10% or below</p><p id="quality-status" role="status" hidden></p><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><details open><summary>DA, PA and Spam Score</summary>
-<p>Saved scores appear automatically. For new URLs, refresh with a configured Moz API token, or copy the listing URLs into the <a href="https://padacheckers.com/" target="_blank" rel="noopener noreferrer">bulk checker</a> and import its exported CSV.</p>
-<button type="button" onclick="refreshAuthority()">Refresh DA, PA and Spam Score</button> <button type="button" onclick="copyUrls()">Copy URLs for metric checks</button>
-<p><label>Metrics CSV <input type="file" id="csv" accept=".csv"></label> <label>Checked on <input id="metricdate" type="date"></label> <button type="button" onclick="loadScores()">Import CSV</button></p>
-<p id="authoritystatus" role="status"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table" hidden></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='';const $=id=>document.getElementById(id);function view(m){mode=m;$('heading').textContent=m==='metrics'?'SEO analysis':m==='free'?'Verified listings':m==='pending'?'Pending verification':m==='rejected'?'Rejected listings':m==='new'?'New for Excel':'Listing opportunities';render()}function render(){let t=$('table');const eligible=eligibleRows();t.replaceChildren();t.hidden=!eligible.length;
-const qualityStatus=$('quality-status');
-qualityStatus.hidden=!rows.length||Boolean(eligible.length);
-qualityStatus.textContent='No listings meet the thresholds. Import DA, PA and Spam Score to check unscored candidates.';
-if(rows.length)$('count').textContent=eligible.length;
-if(t.hidden)return;let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});eligible.filter(r=>mode==='free'?reviewStatus(r)==='Verified':mode==='pending'?reviewStatus(r)==='Pending':mode==='rejected'?reviewStatus(r)==='Rejected':mode==='new'?!r.downloaded:true).forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
-}else if(k==='Review status'){c.textContent=reviewStatus(r)}
+</div><details id="existing-panel">
+<summary>Existing listings <small id="existing-count"></small></summary>
+<p>Add sites you already have. Matching domains are skipped in search and Excel. Your list is saved in this browser.</p>
+<textarea id="exclude" aria-label="Existing website addresses" placeholder="Paste URLs or domains, one per line" rows="5"></textarea>
+<button type="button" onclick="saveExisting()">Save existing sites</button>
+<label>Add sites from a CSV or TXT file <input type="file" id="existing-file" accept=".csv,.txt,text/csv,text/plain"></label>
+<p id="existing-status" role="status"></p>
+</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results"><h2 id="heading">Listing opportunities</h2><p id="guide"></p><p>DA 20+ · PA 15+ · Spam Score 10% or below</p><p id="quality-status" role="status" hidden></p><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table" hidden></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='',searched=false;
+let existingSites=new Set(),confirmedListings=new Set();
+const $=id=>document.getElementById(id);const views={
+all:['Listing opportunities','All results that meet the SEO score rules for your search.'],
+new:['New for Excel','Qualified listings that have yet to be exported from this browser.'],
+free:['Verified listings','Qualified listings whose free submission and eligibility you confirmed.'],
+pending:['Pending verification','Qualified listings that still need confirmation of free submission or eligibility.'],
+rejected:['Rejected','Summary of candidates that failed the SEO score rules.'],
+metrics:['SEO analysis','SEO scores and page checks for the qualified listings in your search.'],
+};
+function highlightView(name){
+for(const button of document.querySelectorAll('nav [data-view]')){
+if(button.dataset.view===name)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
+}
+}
+function view(name,jump=false){
+mode=name;
+highlightView(name);
+$('heading').textContent=views[name][0];
+$('guide').textContent=views[name][1];
+render();
+if(jump)$('results').scrollIntoView({block:'start'});
+}
+function isExisting(row){
+return existingSites.has(row.Website?.toLowerCase());
+}
+function listingReviewKey(row){
+return row.listing_key || row['Submission URL'];
+}
+function confirmListing(row){
+const key=listingReviewKey(row);
+try{
+const next=new Set(confirmedListings);
+if(next.has(key))next.delete(key);else next.add(key);
+browserHistory.saveReviews([...next]);confirmedListings=next;
+render();
+}catch(error){$('quality-status').hidden=false;$('quality-status').textContent=error.message}
+}
+function render(){
+const t=$('table'),eligible=eligibleRows(),state=$('quality-status');
+const visible=eligible.filter(row=>{
+if(mode==='free')return reviewStatus(row)==='Verified';
+if(mode==='pending')return reviewStatus(row)==='Pending';
+if(mode==='new')return !row.downloaded;
+return mode!=='rejected';
+});
+let message='';
+if(mode==='rejected'&&(searched||rows.length)){
+const rejected=rows.filter(row=>!isExisting(row)&&['Below minimum','Avoid'].includes(seoQuality(row))).length;
+const unknown=rows.filter(row=>!isExisting(row)&&seoQuality(row)==='Missing scores').length;
+message=rejected+' rejected by the score rules · '+unknown+' with missing scores.';
+}else if(!searched&&!rows.length){
+message='Enter a website and click Find listings to use this view.';
+}else if(!eligible.length){
+message='No new candidates with scores met the SEO rules and existing-site exclusions.';
+}else if(!visible.length){
+message={new:'The qualified listings in this search were already exported.',free:'No listings confirmed yet. Use Confirm free & eligible in All listings.',pending:'No listings are awaiting confirmation.'}[mode]||'No listings in this view.';
+}
+state.hidden=!message;
+state.textContent=message;
+if(searched||rows.length)$('count').textContent=eligible.length;
+t.replaceChildren();
+t.hidden=!visible.length;
+if(t.hidden)return;
+let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r.Website;a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+}else if(k==='Review status'){
+c.textContent=reviewStatus(r);
+if(r['Metric provider']&&r['Metric date']&&(!r['Free confirmed']||!r['Eligibility confirmed'])){
+const button=document.createElement('button');button.type='button';button.className='review-button';
+button.textContent=confirmedListings.has(listingReviewKey(r))?'Undo confirmation':'Confirm free & eligible';
+button.addEventListener('click',()=>confirmListing(r));c.append(button);
+}
+}
 else if(k==='SEO quality'){c.textContent=seoQuality(r)}
 else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':'New for Excel'}
 else if(k==='Free evidence'&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
@@ -40,9 +123,14 @@ c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==nul
 }else c.textContent=r[k]??'N/A'})})}async function run(){
 const regions=selectedLocations();
 if(!regions.length){$('status').textContent='Select a location';return}
-const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:$('submission-type').value,regions,exclude:$('exclude').value};
-if(!criteria.url){$('status').textContent='Enter a website URL.';return}
+if(!$('url').value.trim()){$('status').textContent='Enter a website URL.';return}
 $('go').disabled=true;
+if($('exclude').value!==[...existingSites].join('\n')){
+if(!await saveExisting()){$('go').disabled=false;return}
+}
+const savedDomains=[...existingSites];
+const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:$('submission-type').value,
+regions,exclude:'',existing_sites:savedDomains};
 $('exportstatus').textContent='';
 $('status').textContent='Searching and checking listing pages…';
 const controller=new AbortController();
@@ -55,7 +143,6 @@ const key=browserHistory.searchKey(criteria);
 if(activeSearchKey!==key)rows=browserHistory.mergeSearch(key,[]);
 activeSearchKey=key;
 $('count').textContent=eligibleRows().length;
-authorityStatus();
 if(rows.length)$('status').textContent='Showing saved listings while checking for new ones…';
 }catch{/* A live search can still run when browser storage is unavailable. */}
 }
@@ -74,7 +161,6 @@ browserHistory.saveSearch(key,rows);
 }catch{/* The reviewed preview can still be shown. */}
 $('count').textContent=eligibleRows().length;
 $('status').textContent='Showing reviewed options while checking for more listings…';
-authorityStatus();
 view('all');
 }).catch(()=>{});
 }
@@ -93,7 +179,7 @@ browserHistory.saveSearch(key,rows);
 activeSearchKey=key;
 }catch(error){messages.push(error.message)}
 }
-authorityStatus(result.authority_notice);
+searched=true;
 $('checked').textContent=result.checked;
 $('count').textContent=eligibleRows().length;
 $('dupes').textContent=result.duplicates;
@@ -101,7 +187,7 @@ if(result.failed_queries===result.total_queries)messages.push('Live search is un
 else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries did not finish.');
 if(result.unchecked)messages.push('Some listing pages took too long to check.');
 if(result.reviewed)messages.push('Includes '+result.reviewed+' previously reviewed opportunities.');
-if(!rows.length)messages.push('No qualifying results.');
+
 $('status').textContent=messages.filter(Boolean).join(' · ');
 view('all');
 }catch(error){
@@ -128,7 +214,8 @@ skipped:Number(response.headers.get('X-Skipped-Count')),
 async function download(){
 const status=$('exportstatus'),button=$('export');
 if(!rows.length){status.textContent='Find listings before downloading a report.';return}
-const listings=eligibleRows();
+const listings=eligibleRows().map(row=>confirmedListings.has(listingReviewKey(row))
+?{...row,'Free confirmed':true,'Eligibility confirmed':true}:row);
 if(!listings.length){status.textContent='No listings meet the DA, PA and Spam Score requirements.';return}
 button.disabled=true;
 status.textContent='Preparing your report…';
@@ -165,6 +252,9 @@ if(rows===current)render();
 }
 window.addEventListener('storage',event=>{
 if(useBrowserHistory&&(event.key===browserHistory.downloadsKey||event.key===null))refreshReportStatus();
+if(event.key===browserHistory.existingSitesKey||event.key===null){
+try{existingSites=new Set(browserHistory.existingSites());syncExistingPanel();render()}catch{}
+}
 });
 function scoreValue(value){
 if(value==null||typeof value==='boolean'||!String(value).trim())return null;
@@ -187,42 +277,52 @@ return da>=30&&pa>=20&&spam<5?'Preferred':'Acceptable';
 function reviewStatus(row){
 const tier=seoQuality(row);
 if(tier==='Avoid'||tier==='Below minimum')return 'Rejected';
-return tier!=='Missing scores'&&row['Metric provider']&&row['Metric date']&&row['Eligibility confirmed']&&row['Free confirmed']?'Verified':'Pending';
+return tier!=='Missing scores'&&row['Metric provider']&&row['Metric date']&&(confirmedListings.has(listingReviewKey(row))||(row['Eligibility confirmed']&&row['Free confirmed']))?'Verified':'Pending';
 }
 function eligibleRows(){
 const priority=['Preferred','Acceptable','Trust review'];
-return rows.filter(row=>priority.includes(seoQuality(row)))
+return rows.filter(row=>!isExisting(row)&&priority.includes(seoQuality(row)))
 .sort((a,b)=>priority.indexOf(seoQuality(a))-priority.indexOf(seoQuality(b)));
 }
-function authorityStatus(message=''){
-const count=rows.filter(row=>['DA','PA','Spam score'].some(key=>row[key]!=null)).length;
-$('authoritystatus').textContent=[message,rows.length?count+' of '+rows.length+' listings have authority scores.':''].filter(Boolean).join(' ');
+function syncExistingPanel(){
+$('exclude').value=[...existingSites].join('\n');
+$('existing-count').textContent=existingSites.size?existingSites.size+' saved':'';
 }
-async function authorityRequest(path,data){
-const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-if(!response.ok)throw Error('Could not update authority scores.');
-const result=await response.json();rows=result.rows;
-let message=result.message;
-if(useBrowserHistory){
-try{browserHistory.saveMetrics(rows)}catch(error){message=error.message}
+function openExistingSites(){
+const panel=$('existing-panel');
+panel.open=true;
+highlightView('existing');
+$('exclude').focus({preventScroll:true});
+panel.scrollIntoView({block:'center'});
 }
-authorityStatus(message);render();
+async function saveExisting(extra=''){
+const status=$('existing-status');
+try{
+const text=[$('exclude').value,extra].filter(Boolean).join('\n');
+const hosts=browserHistory.domainInputs(text);
+let domains=[];
+if(hosts.length){
+const response=await fetch('/existing-sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hosts})});
+const result=await response.json();
+if(!response.ok)throw Error(result.error||'Could not save existing sites.');
+domains=result.domains;
 }
-async function refreshAuthority(){
-if(!rows.length){authorityStatus('Find listings first.');return}
-$('authoritystatus').textContent='Looking up authority scores…';
-try{await authorityRequest('/authority',{rows})}catch(error){authorityStatus(error.message)}
+if(text.trim()&&!domains.length)throw Error('No valid website addresses were found.');
+browserHistory.saveExistingSites(domains);existingSites=new Set(domains);
+syncExistingPanel();
+status.textContent=domains.length?domains.length+' existing sites saved and excluded.':'Existing sites list cleared.';
+render();
+return true;
+}catch(error){status.textContent=error.message;return false}
 }
-async function copyUrls(){
-if(!rows.length){authorityStatus('Find listings first.');return}
-try{await navigator.clipboard.writeText([...new Set(rows.map(row=>row['Submission URL']))].join('\n'));authorityStatus('Listing URLs copied.')}
-catch(error){authorityStatus('Clipboard unavailable. Copy the listing links directly.')}
-}
-async function loadScores(){
-const file=$('csv').files[0];
-if(!file){authorityStatus('Choose a CSV file.');return}
-try{await authorityRequest('/import',{rows,csv:await file.text(),checked_on:$('metricdate').value})}
-catch(error){authorityStatus(error.message)}
+async function addExistingFile(event){
+const file=event.target.files[0];
+if(!file)return;
+try{
+if(!/\.(csv|txt)$/i.test(file.name)||file.size>2000000)throw Error('Choose a CSV or TXT file under 2 MB.');
+await saveExisting(await file.text());
+}catch(error){$('existing-status').textContent=error.message}
+finally{event.target.value=''}
 }
 function selectedLocations(){
 return [...document.querySelectorAll('#locations input[type=checkbox]:checked')].map(input=>input.value);
@@ -276,5 +376,10 @@ $('country-status').hidden=false;
 $('locations').addEventListener('change',updateLocationSelection);
 $('country-search').addEventListener('input',filterCountries);
 updateLocationSelection();
+try{
+existingSites=new Set(browserHistory.existingSites());confirmedListings=new Set(browserHistory.reviews());
+syncExistingPanel();
+}catch(error){$('existing-status').textContent=error.message}
+$('existing-file').addEventListener('change',addExistingFile);
 loadCountries();
-render()</script></html>
+view('all')</script></html>

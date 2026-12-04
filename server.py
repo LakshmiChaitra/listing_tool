@@ -141,6 +141,27 @@ def submission_types():
     return jsonify(list(SUBMISSION_TYPES))
 
 
+def website_domains(hosts):
+    if not isinstance(hosts, list) or len(hosts) > 5000:
+        raise ValueError('Add up to 5,000 website addresses at a time.')
+    domains = set()
+    for host in hosts:
+        if isinstance(host, str) and len(host) <= 253 and re.fullmatch(r'[a-zA-Z0-9.-]+', host):
+            root = domain(host.rstrip('.'))
+            if '.' in root:
+                domains.add(root.lower())
+    return domains
+
+
+@app.post('/existing-sites')
+def existing_sites():
+    payload = request.get_json(silent=True)
+    try:
+        return jsonify(domains=sorted(website_domains(payload.get('hosts') if isinstance(payload, dict) else None)))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+
 def public_results(pool, action, items, timeout):
     futures = [pool.submit(action, item) for item in items]
     finished, pending = wait(futures, timeout=timeout)
@@ -217,6 +238,7 @@ def search():
 
         excluded = {domain(url), domain(final)}
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
+        excluded.update(website_domains(data.get('existing_sites', [])))
         reviewed_options = reviewed_rows(industry, domain(url), regions, excluded, submission_type)
         if preview_only:
             return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)))
