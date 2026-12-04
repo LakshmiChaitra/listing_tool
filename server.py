@@ -149,6 +149,15 @@ def search_query(task):
         return [], True
     return [(hit.get('href', ''), region, category) for hit in hits], False
 
+def preview_rows(rows):
+    return [
+        dict(row, listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
+             **{'Review status': classify(row)})
+        for row, downloaded in zip(rows, download_status(rows))
+    ]
+
+
+@app.post('/search-preview', endpoint='search_preview')
 @app.post('/search')
 def search():
     try:
@@ -173,12 +182,15 @@ def search():
             raise ValueError('Select a valid industry.')
         selected_industry = industry
         site = host_key(url)
+        preview_only = request.endpoint == 'search_preview'
+        if preview_only and industry == 'Auto' and site != 'grammarworkout.com':
+            return jsonify(rows=[])
 
         body, final, notice = '', url, ''
         if industry == 'Auto':
             if site == 'grammarworkout.com':
                 body = 'education language learning grammar'
-            else:
+            elif not preview_only:
                 try:
                     if PUBLIC:
                         pages, _ = public_results(public_page_pool, fetch, [url], timeout=4)
@@ -195,6 +207,10 @@ def search():
 
         excluded = {domain(url), domain(final)}
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
+        reviewed_options = reviewed_rows(industry, domain(url), regions, excluded)
+        if preview_only:
+            return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)))
+
         tasks = []
         for region in regions:
             for category in dict.fromkeys([industry, 'General Business']):
@@ -244,18 +260,14 @@ def search():
         if not BROWSER_HISTORY:
             remember_discovery(site, selected_industry, regions, rows, excluded)
         discovered_count = len(rows)
-        for row in reviewed_rows(industry, domain(url), regions, excluded):
+        for row in reviewed_options:
             rows.setdefault(listing_key(row['Submission URL']), row)
         reviewed = len(rows) - discovered_count
         if PUBLIC:
             results, authority_notice = attach(list(rows.values()), include_saved=False), ''
         else:
             results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
-        return jsonify(category=industry, rows=[
-            dict(row, listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
-                 **{'Review status': classify(row)})
-            for row, downloaded in zip(results, download_status(results))
-        ],
+        return jsonify(category=industry, rows=preview_rows(results),
                        checked=len(found), unchecked=unchecked, duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)

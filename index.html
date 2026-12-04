@@ -40,6 +40,7 @@ $('exportstatus').textContent='';
 $('status').textContent='Searching and checking listing pages…';
 const controller=new AbortController();
 const timer=setTimeout(()=>controller.abort(),40000);
+let waitingForLive=true;
 try{
 if(useBrowserHistory){
 try{
@@ -52,8 +53,27 @@ if(rows.length)$('status').textContent='Showing saved listings while checking fo
 }catch{/* A live search can still run when browser storage is unavailable. */}
 }
 view('all');
-const response=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(criteria),signal:controller.signal});
+const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(criteria),signal:controller.signal};
+if(useBrowserHistory&&!rows.length){
+fetch('/search-preview',options)
+.then(response=>response.ok?response.json():null)
+.then(preview=>{
+if(!waitingForLive||!preview?.rows.length||rows.length)return;
+rows=preview.rows;
+try{
+const key=browserHistory.searchKey(criteria);
+rows=browserHistory.mergeSearch(key,rows);
+browserHistory.saveSearch(key,rows);
+}catch{/* The reviewed preview can still be shown. */}
+$('count').textContent=rows.length;
+$('status').textContent='Showing reviewed options while checking for more listings…';
+authorityStatus();
+view('all');
+}).catch(()=>{});
+}
+const response=await fetch('/search',options);
 const result=await response.json().catch(()=>null);
+waitingForLive=false;
 if(!response.ok||!result)throw Error(result?.error||'Live search is temporarily unavailable.');
 const messages=['Industry: '+result.category,result.notice];
 rows=result.rows;
@@ -81,6 +101,7 @@ view('all');
 const message=error.name==='AbortError'?'Live search took too long.':error.message;
 $('status').textContent=rows.length?message+' The preview is still available.':message;
 }finally{
+waitingForLive=false;
 clearTimeout(timer);
 $('go').disabled=false;
 }

@@ -21,20 +21,21 @@ def text(s):
 CATS={'Education':['education','learning','grammar','language','student','teacher','course','school'], 'Technology':['software','saas','developer','technology','artificial intelligence','api'], 'Healthcare':['health','medical','clinic','patient','therapy'], 'Finance':['finance','accounting','investment','insurance'], 'Real Estate':['property','real estate','housing'], 'Travel':['travel','hotel','tourism'], 'Marketing':['marketing','advertising','seo'], 'Manufacturing':['manufacturing','industrial','supplier'], 'Legal':['legal','lawyer','attorney'], 'Retail':['shop','store','products','shopping']}
 
 def reviewed_rows(category, website, regions, excluded):
-    if 'Global' not in regions:
-        return []
     categories = {category}
     if website == 'grammarworkout.com' and category == 'Education':
         categories.add('Technology')
     rows = []
     for record in json.loads((BASE / 'reviewed_listings.json').read_text()):
+        region = record.get('region', 'Global')
+        if region != 'Global' and region not in regions:
+            continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
         if key in excluded or not 0 <= age <= 90 or not categories.intersection(record['industries']):
             continue
         rows.append({
             'Website': key, 'Submission URL': record['submit'], 'Category': category,
-            'Search region': 'Global',
+            'Search region': region,
             'Free evidence': f"Publisher review ({record['checked']}): {record['evidence']} {record['requirements']}",
             'Evidence URL': record['source'],
             'Status': 'Publisher review; live availability and eligibility pending',

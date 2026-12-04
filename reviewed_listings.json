@@ -6,7 +6,7 @@
     "source": "https://info.merlot.org/merlothelp/Membership.htm",
     "evidence": "Members can contribute learning resources. Membership has no fee.",
     "checked": "2026-12-03",
-    "requirements": "Create a free member account, then use Add a Material. Describe the educational resource and its access conditions accurately.",
+    "requirements": "Create a free member account and submit an open educational resource using Add a Material. MERLOT does not allow advertising.",
     "industries": [
       "Education"
     ]
@@ -82,5 +82,40 @@
     "industries": [
       "Manufacturing"
     ]
+  },
+  {
+    "id": "justdial",
+    "url": "https://www.justdial.com/",
+    "submit": "https://www.justdial.com/Free-Listing",
+    "source": "https://www.justdial.com/Free-Listing",
+    "evidence": "Justdial offers a free business listing with contact details, hours, and product information.",
+    "checked": "2026-12-04",
+    "requirements": "An Indian mobile number and local business details are needed.",
+    "industries": [
+      "General Business",
+      "Retail",
+      "Manufacturing",
+      "Travel",
+      "Marketing",
+      "Real Estate",
+      "Healthcare",
+      "Legal",
+      "Finance"
+    ],
+    "region": "India"
+  },
+  {
+    "id": "tradeindia",
+    "url": "https://www.tradeindia.com/",
+    "submit": "https://www.tradeindia.com/join_now/verification.html",
+    "source": "https://www.tradeindia.com/how_it_works.html",
+    "evidence": "TradeIndia offers suppliers free registration, a company profile and up to 50 free product listings.",
+    "checked": "2026-12-04",
+    "requirements": "For suppliers selling to businesses. Complete the company profile and seller verification if requested.",
+    "industries": [
+      "Manufacturing",
+      "Retail"
+    ],
+    "region": "India"
   }
 ]
