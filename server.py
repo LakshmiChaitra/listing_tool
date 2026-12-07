@@ -17,7 +17,7 @@ from authority import attach, fill, homepage_url, host_key, import_csv, moz_sett
 from database import connect as database_connect
 from engine import (BASE, BUSINESS_LISTING, BUSINESS_TYPES, CATS, LOCAL_CITATION,
                     SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify)
-from upgrade import classify, quality
+from upgrade import authority_sort_key, classify, quality
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
@@ -331,8 +331,7 @@ def excel_report(allrows):
     allrows = [{key: value for key, value in row.items()
                 if key not in ('downloaded', 'previously_found', 'listing_key')}
                for row in allrows]
-    priority = {'Preferred': 0, 'Acceptable': 1, 'Trust review': 2}
-    allrows.sort(key=lambda row: priority.get(quality(row), 3))
+    allrows.sort(key=authority_sort_key)
     rows = [row for row in allrows if classify(row) == 'Verified']
     out = io.BytesIO()
     with pd.ExcelWriter(out,engine='openpyxl') as w:

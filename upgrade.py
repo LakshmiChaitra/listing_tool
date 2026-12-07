@@ -38,6 +38,13 @@ def quality(row):
     return 'Preferred' if spam < 5 else 'Acceptable'
 
 
+def authority_sort_key(row):
+    pa, da, spam = (metric(row.get(key)) for key in ('PA', 'DA', 'Spam score'))
+    return (quality(row) == 'Trust review',
+            -(pa if pa is not None else -1), -(da if da is not None else -1),
+            spam if spam is not None else 101)
+
+
 def classify(row):
     tier = quality(row)
     if tier in ('Below minimum', 'Avoid'):

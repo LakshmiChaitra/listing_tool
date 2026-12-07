@@ -49,6 +49,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button id="copy-links" type="button" onclick="copySubmissionUrls()" hidden>Copy all submission URLs</button>
 <button id="export" onclick="download()">Export new listings to Excel</button>
 <p>Qualified listings and Excel require DA 30+ · PA 25+ · Spam Score normally 10% or below.</p>
+<p id="sort-order" hidden>Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.</p>
 <p id="copy-status" role="status" hidden></p><p id="exportstatus" role="status"></p>
 <div class="scroll"><table id="table" hidden></table></div>
 <details><summary>Free automatic quality analysis</summary>
@@ -97,8 +98,9 @@ render();
 }catch(error){$('quality-status').hidden=false;$('quality-status').textContent=error.message}
 }
 function render(){
-const t=$('table'),eligible=eligibleRows(),state=$('quality-status');
-const candidates=rows.filter(row=>!isExisting(row));
+const t=$('table'),state=$('quality-status');
+const candidates=rankedListings();
+const eligible=candidates.filter(row=>qualifies(seoQuality(row)));
 const unscored=[],rejected=[];
 for(const row of candidates){
 const quality=seoQuality(row);
@@ -113,7 +115,7 @@ free:eligible.filter(row=>reviewStatus(row)==='Verified'),
 pending:eligible.filter(row=>reviewStatus(row)==='Pending'),
 unscored,
 rejected,
-metrics:[...eligible,...unscored,...rejected],
+metrics:candidates,
 }[mode];
 let message='';
 if(!searched&&!rows.length){
@@ -138,6 +140,7 @@ $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
 if(searched||rows.length)$('count').textContent=eligible.length;
 t.replaceChildren();
 t.hidden=!visible.length;
+$('sort-order').hidden=t.hidden;
 if(t.hidden)return;
 let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Review status'){
@@ -155,7 +158,7 @@ c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
 }else c.textContent=r[k]??'N/A'})})}async function copySubmissionUrls(){
-const urls=[...new Set(rows.filter(row=>!isExisting(row)).map(row=>row['Submission URL']))];
+const urls=[...new Set(rankedListings().map(row=>row['Submission URL']))];
 const status=$('copy-status');
 try{
 await navigator.clipboard.writeText(urls.join('\n'));
@@ -344,11 +347,21 @@ const tier=seoQuality(row);
 if(tier==='Avoid'||tier==='Below minimum')return 'Rejected';
 return tier!=='Missing scores'&&row['Metric provider']&&row['Metric date']&&(confirmedListings.has(listingReviewKey(row))||(row['Eligibility confirmed']&&row['Free confirmed']))?'Verified':'Pending';
 }
-function eligibleRows(){
-const priority=['Preferred','Acceptable','Trust review'];
-return rows.filter(row=>!isExisting(row)&&priority.includes(seoQuality(row)))
-.sort((a,b)=>priority.indexOf(seoQuality(a))-priority.indexOf(seoQuality(b)));
+function qualifies(quality){
+return ['Preferred','Acceptable','Trust review'].includes(quality);
 }
+function rankedListings(){
+return rows.filter(row=>!isExisting(row)).map(row=>{
+const [pa,da,spam]=['PA','DA','Spam score'].map(key=>scoreValue(row[key]));
+const quality=seoQuality(row);
+const group=qualifies(quality)?Number(quality==='Trust review'):2+Number([pa,da,spam].includes(null));
+return {row,group,pa:pa??-1,da:da??-1,spam:spam??101};
+}).sort((a,b)=>a.group-b.group||b.pa-a.pa||b.da-a.da||a.spam-b.spam).map(({row})=>row);
+}
+function eligibleRows(){
+return rankedListings().filter(row=>qualifies(seoQuality(row)));
+}
+
 function syncExistingPanel(){
 $('exclude').value=[...existingSites].join('\n');
 $('existing-count').textContent=existingSites.size?existingSites.size+' saved':'';
