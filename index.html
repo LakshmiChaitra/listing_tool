@@ -21,7 +21,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" data-view="rejected" onclick="view('rejected',true)">Rejected</button>
 <button type="button" data-view="metrics" onclick="view('metrics',true)">SEO analysis</button>
 <button type="button" data-view="existing" onclick="openExistingSites()">Existing listings</button>
-</nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Discover relevant free submission opportunities across industries.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="">General discovery</option></select></label>
+</nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Find pages where you can add, claim, or apply for a free business listing.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="Business Listing">Business Listing</option></select></label>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -105,7 +105,7 @@ if(!searched&&!rows.length){
 message='Enter a website and click Find listings to use this view.';
 }else if(!visible.length){
 message={
-all:'No submission links found for this search and your existing-site exclusions.',
+all:'No matching submission pages found. Try another location or industry.',
 new:eligible.length?'The qualified listings in this search were already exported.':'No listings qualify for Excel in this search.',
 free:'No listings confirmed yet. Use Confirm free & eligible in All listings.',
 pending:'No qualified listings are awaiting confirmation.',
@@ -370,6 +370,7 @@ try{
 const [response,typesResponse]=await Promise.all([fetch('/locations'),fetch('/submission-types')]);
 if(typesResponse.ok){
 for(const type of await typesResponse.json()){
+if(type==='Business Listing')continue;
 const option=document.createElement('option');option.value=type;option.textContent=type;$('submission-type').append(option);
 }
 }

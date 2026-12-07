@@ -15,7 +15,8 @@ from flask import Flask, g, request, jsonify, send_file
 from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
-from engine import BASE, CATS, SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify
+from engine import (BASE, BUSINESS_LISTING, BUSINESS_TYPES, CATS, LOCAL_CITATION,
+                    SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify)
 from upgrade import classify, quality
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
@@ -212,6 +213,7 @@ def search():
         submission_type = data.get('submission_type', '')
         if not isinstance(submission_type, str) or (submission_type and submission_type not in SUBMISSION_TYPES):
             raise ValueError('Select a valid submission type.')
+        submission_type = submission_type or BUSINESS_LISTING
         site = host_key(url)
         preview_only = request.endpoint == 'search_preview'
         if preview_only and industry == 'Auto' and site != 'grammarworkout.com':
@@ -246,17 +248,14 @@ def search():
         tasks = []
         niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
         for region in regions:
-            if submission_type:
+            if submission_type in BUSINESS_TYPES:
+                market = {'USA': 'United States', 'Global': 'worldwide'}.get(region, region)
+                directory = 'local business directory' if submission_type == LOCAL_CITATION else 'business directory'
+                queries = [f'{niche} {directory} "{action}" {market}'
+                           for action in ('add your business', 'free business listing')]
+            else:
                 terms = SUBMISSION_TYPES[submission_type].split('|')
                 queries = [f'{niche} free "{term}" {region}' for term in terms[:2]]
-            elif industry == 'Education':
-                queries = [f'{niche} directory submit free learning resource {region}',
-                           f'add an educational website teaching resources directory free submission {region}',
-                           f'submit a {niche} app free software directory {region}']
-            else:
-                queries = [f'{niche} free business directory add your business {region}',
-                           f'{niche} independent regional business directory free business listing {region} inurl:add-listing',
-                           f'{niche} community business directory submit business free {region}']
             tasks.extend((query, region, industry, submission_type) for query in queries)
 
         candidates, duplicates = {}, set()
@@ -288,10 +287,14 @@ def search():
             if row and row['Website'] not in excluded:
                 rows.setdefault(listing_key(row['Submission URL']), row)
         if not BROWSER_HISTORY:
-            remember_discovery(site, f'guidelines:{selected_industry}:{submission_type}', regions, rows, excluded)
+            version = 'business-routes-v1' if submission_type in BUSINESS_TYPES else 'guidelines'
+            remember_discovery(site, f'{version}:{selected_industry}:{submission_type}', regions, rows, excluded)
         discovered_count = len(rows)
         for row in reviewed_options:
-            rows.setdefault(listing_key(row['Submission URL']), row)
+            if submission_type in BUSINESS_TYPES:
+                rows[listing_key(row['Submission URL'])] = row
+            else:
+                rows.setdefault(listing_key(row['Submission URL']), row)
         reviewed = len(rows) - discovered_count
         if PUBLIC:
             results, authority_notice = attach(list(rows.values()), include_saved=False), ''

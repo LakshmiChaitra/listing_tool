@@ -24,9 +24,11 @@ const browserHistory = (() => {
 
     function searchKey({url, industry, regions, exclude, existing_sites, submission_type}) {
         const address = new URL(url.includes('://') ? url : 'https://' + url);
-        return 'listingfinder:search:v2:' + JSON.stringify([
+        const type = submission_type || 'Business Listing';
+        const version = ['Business Listing', 'Local Citation Submission'].includes(type) ? 'v3' : 'v2';
+        return `listingfinder:search:${version}:` + JSON.stringify([
             address.hostname.replace(/^www\./, ''), industry, [...regions].sort(),
-            existing_sites?.join('\n') || exclude.trim(), submission_type || '',
+            existing_sites?.join('\n') || exclude.trim(), type,
         ]);
     }
 

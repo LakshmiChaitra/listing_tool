@@ -108,11 +108,11 @@
   {
     "id": "linkb2b",
     "url": "https://www.link-b2b.com/",
-    "submit": "https://www.link-b2b.com/about.html",
+    "submit": "https://www.link-b2b.com/supplier.html",
     "source": "https://www.link-b2b.com/about.html",
     "evidence": "The publisher describes its industrial manufacturer and supplier listing service as free.",
-    "checked": "2026-12-03",
-    "requirements": "Industrial products manufacturers and suppliers. Follow the contact or email instructions on the About page.",
+    "checked": "2026-12-07",
+    "requirements": "Industrial products manufacturers and suppliers can request a listing using the supplier form.",
     "industries": [
       "Manufacturing"
     ],
@@ -154,5 +154,39 @@
     ],
     "region": "India",
     "type": "Business Listing"
+  },
+  {
+    "id": "google-business-profile",
+    "url": "https://business.google.com/",
+    "submit": "https://business.google.com/add",
+    "source": "https://support.google.com/business/answer/2911778",
+    "evidence": "Google lets eligible businesses add or claim a profile for free on Search and Maps.",
+    "checked": "2026-12-07",
+    "requirements": "For eligible businesses that meet customers in person. A Google account and business verification are required.",
+    "all_industries": true,
+    "type": "Local Citation Submission"
+  },
+  {
+    "id": "bing-places",
+    "url": "https://www.bing.com/forbusiness/",
+    "submit": "https://www.bing.com/forbusiness/",
+    "source": "https://www.bing.com/forbusiness/help/modernExperience",
+    "evidence": "Bing Places lets businesses claim or create a local listing for free.",
+    "checked": "2026-12-07",
+    "requirements": "Use Get started or Sign in, choose the country where your business operates, and verify the listing. For supported markets and eligible local businesses.",
+    "all_industries": true,
+    "type": "Local Citation Submission"
+  },
+  {
+    "id": "hotfrog-usa",
+    "url": "https://www.hotfrog.com/",
+    "submit": "https://www.hotfrog.com/admin/add",
+    "source": "https://support.hotfrog.com/frequently-asked-questions/",
+    "evidence": "Hotfrog offers a free business profile and an Add a business route.",
+    "checked": "2026-12-07",
+    "requirements": "For U.S. businesses. Create an account, confirm your email, and provide a business address to add the profile.",
+    "all_industries": true,
+    "region": "USA",
+    "type": "Local Citation Submission"
   }
 ]

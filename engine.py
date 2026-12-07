@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urljoin
 import tldextract
 from bs4 import BeautifulSoup
+from requests import RequestException
 from public_web import fetch_html
 BASE=Path(__file__).parent
 extract=tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
@@ -21,20 +22,26 @@ def text(s):
 CATS={'Education':['education','learning','grammar','language','student','teacher','course','school'], 'Technology':['software','saas','developer','technology','artificial intelligence','api'], 'Healthcare':['health','medical','clinic','patient','therapy'], 'Finance':['finance','accounting','investment','insurance'], 'Real Estate':['property','real estate','housing'], 'Travel':['travel','hotel','tourism'], 'Marketing':['marketing','advertising','seo'], 'Manufacturing':['manufacturing','industrial','supplier'], 'Legal':['legal','lawyer','attorney'], 'Retail':['shop','store','products','shopping']}
 
 SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encoding='utf-8'))
+BUSINESS_LISTING = 'Business Listing'
+LOCAL_CITATION = 'Local Citation Submission'
+BUSINESS_TYPES = {BUSINESS_LISTING, LOCAL_CITATION}
 
 
 def reviewed_rows(category, website, regions, excluded, submission_type=''):
     categories = {category}
     if website == 'grammarworkout.com' and category == 'Education':
         categories.add('Technology')
+    allowed_types = BUSINESS_TYPES if submission_type == BUSINESS_LISTING else {submission_type}
     rows = []
     for record in json.loads((BASE / 'reviewed_listings.json').read_text()):
         region = record.get('region', 'Global')
-        if (region != 'Global' and region not in regions) or (submission_type and record['type'] != submission_type):
+        if (region != 'Global' and region not in regions) or (submission_type and record['type'] not in allowed_types):
             continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
-        if key in excluded or not 0 <= age <= 90 or not categories.intersection(record['industries']):
+        if key in excluded or not 0 <= age <= 90 or not (
+            record.get('all_industries') or categories.intersection(record['industries'])
+        ):
             continue
         rows.append({
             'Website': key, 'Submission URL': record['submit'], 'Category': category,
@@ -53,9 +60,112 @@ EDUCATION_FREE = re.compile(
     r'(?:learning resources?|educational resources?|teaching materials?|(?:language learning )?app) (?:for free|at no cost))\b',
     re.I,
 )
+
+BUSINESS_ACTION = re.compile(
+    r'\b(?:(?:add|list|claim|register|submit|create) (?:your |a |an |my |new |this |the )?'
+    r'(?:business|company|supplier)(?: (?:profile|listing))?'
+    r'|(?:add|claim|create) (?:your |a |an |new )?(?:free |business |company )?listing'
+    r'|(?:apply for|join) (?:a |our |the )?(?:free |basic |business |supplier )*(?:listing|directory|supplier list)'
+    r'|get (?:your (?:business|company) )?listed|list (?:yourself|for free))\b', re.I
+)
+FREE_PROFILE = re.compile(
+    r'\b(?:free (?:basic |standard )?(?:(?:business|company|supplier|directory) )?(?:listing|profile)s?'
+    r'|(?:add|list|claim|register) (?:your |a |the )?(?:business|company|supplier|listing|profile)'
+    r'(?: listing| profile)? (?:for free|at no (?:cost|charge))'
+    r'|(?:listing|profile) (?:is |are )?(?:free|at no (?:cost|charge)))\b', re.I
+)
+BUSINESS_FIELD = re.compile(r'\b(?:business|company|supplier)\s*(?:name|details|website|address|category)\b', re.I)
+ACTION_PATH = re.compile(
+    r'(?:^|/)(?:add|claim|submit|list|register|signup|sign-up|create|apply|join|get-listed|free-listing)'
+    r'(?:[/._-]|$)|(?:business|company|supplier)[_-](?:registration|listing|signup|sign-up)', re.I
+)
+INFO_PATH = re.compile(r'(?:^|/)(?:blog|news|articles?|help|support|guides?|reviews?|about|faq)(?:[/._-]|$)', re.I)
+REGIONAL_MARKETS = {
+    'USA': r'united states|usa|u\.s\.(?:a\.)?', 'United Kingdom': r'united kingdom|great britain|uk',
+    'Global': r'worldwide|across the world|global (?:business|supplier) directory|international (?:business|supplier) directory',
+}
+
+
+def business_routes(page, url):
+    for link in page.find_all('a', href=True):
+        label = link.get_text(' ', strip=True)
+        if not BUSINESS_ACTION.search(label):
+            continue
+        try:
+            target = urljoin(url, link['href']).split('#', 1)[0]
+            parsed = urlsplit(target)
+        except ValueError:
+            continue
+        if (target != url and parsed.scheme in ('http', 'https')
+                and domain(target) == domain(url) and ACTION_PATH.search(parsed.path)
+                and not INFO_PATH.search(parsed.path)):
+            yield target
+
+
+def has_listing_form(page):
+    for form in page.find_all('form'):
+        fields = form.select('input:not([type="hidden"]), textarea, select')
+        labels = [form.get_text(' ', strip=True)]
+        labels.extend(field.get(attr, '') for field in fields for attr in ('aria-label', 'placeholder'))
+        if fields and BUSINESS_FIELD.search(' '.join(labels)):
+            return True
+    return False
+
+
+def verify_business(url, region, category, submission_type):
+    from metrics import score
+
+    try:
+        page, final = fetch(url)
+    except RequestException:
+        return None
+    routes = list(dict.fromkeys(business_routes(page, final)))[:3]
+    body = text(page)
+    free_listing = FREE_PROFILE.search(body) or FREE_BUSINESS.search(body)
+    for candidate in [final, *routes]:
+        try:
+            target, actual = (page, final) if candidate == final else fetch(candidate)
+        except RequestException:
+            continue
+        path = urlsplit(actual).path
+        if domain(actual) != domain(final) or INFO_PATH.search(path):
+            continue
+        control = any(BUSINESS_ACTION.search(tag.get_text(' ', strip=True) or tag.get('value', ''))
+                      for tag in target.select('button, input[type="submit"]'))
+        route = ACTION_PATH.search(path)
+        direct_action = (route and control) or ((route or control) and has_listing_form(target))
+        if not direct_action:
+            continue
+        details = body if candidate == final else text(target)
+        free = FREE_PROFILE.search(details) or FREE_BUSINESS.search(details)
+        if not free and candidate in routes:
+            free = free_listing
+        if not free or PAID.search(details):
+            continue
+        market = REGIONAL_MARKETS.get(region, re.escape(region))
+        context = details + ' ' + body
+        if not re.search(r'(?<!\w)(?:' + market + r')(?!\w)', context, re.I):
+            continue
+        if category in CATS and not any(re.search(r'\b' + re.escape(word) + r's?\b', context, re.I)
+                                        for word in CATS[category]):
+            continue
+        row = {
+            'Website': domain(actual), 'Submission URL': actual, 'Category': category,
+            'Search region': region, 'Submission Type': submission_type,
+            'Free evidence': free.group(), 'Evidence URL': actual if free is not free_listing else final,
+            'Status': 'Business submission route found; publisher eligibility applies',
+            'DA': None, 'PA': None, 'Spam score': None,
+        }
+        row.update(score(target, actual, row))
+        return row
+    return None
+
+
 def verify(item):
     from metrics import score
     u, region, category, submission_type = item
+    if submission_type in BUSINESS_TYPES:
+        return verify_business(u, region, category, submission_type)
     terms = SUBMISSION_TYPES.get(submission_type, '').split('|') if submission_type else ()
     try:
         s,final=fetch(u); links=[]
