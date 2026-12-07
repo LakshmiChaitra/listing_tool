@@ -104,5 +104,43 @@
         "spam": 12
       }
     ]
+  },
+  {
+    "provider": "DAPA Checker (reported Moz metrics)",
+    "source": "https://padacheckers.com/",
+    "retrieved": "2026-12-07",
+    "scope": "Homepage",
+    "results": [
+      {
+        "url": "https://business.google.com/",
+        "da": 94,
+        "pa": 91,
+        "spam": 1
+      },
+      {
+        "url": "https://www.bing.com/",
+        "da": 93,
+        "pa": 85,
+        "spam": 10
+      },
+      {
+        "url": "https://www.hotfrog.com/",
+        "da": 58,
+        "pa": 62,
+        "spam": 37
+      },
+      {
+        "url": "https://www.justdial.com/",
+        "da": 61,
+        "pa": 62,
+        "spam": null
+      },
+      {
+        "url": "https://www.tradeindia.com/",
+        "da": 80,
+        "pa": 75,
+        "spam": 1
+      }
+    ]
   }
 ]

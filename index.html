@@ -13,7 +13,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
 #country-list{max-height:230px;overflow:auto}
 @media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav aria-label="Listing views">
-<button type="button" data-view="all" onclick="view('all',true)">All listings</button>
+<button type="button" data-view="all" onclick="view('all',true)">Qualified listings</button>
 <button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
 <button type="button" data-view="free" onclick="view('free',true)">Verified listings</button>
 <button type="button" data-view="pending" onclick="view('pending',true)">Pending verification</button>
@@ -42,10 +42,12 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" onclick="saveExisting()">Save existing sites</button>
 <label>Add sites from a CSV or TXT file <input type="file" id="existing-file" accept=".csv,.txt,text/csv,text/plain"></label>
 <p id="existing-status" role="status"></p>
-</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results"><h2 id="heading">Listing opportunities</h2><p id="guide"></p><p>Excel eligibility requires DA 20+ · PA 15+ · Spam Score 10% or below.</p><p id="quality-status" role="status" hidden></p><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table" hidden></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='',searched=false,exportInProgress=false;
+</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results"><h2 id="heading">Listing opportunities</h2><p id="guide"></p><p>DA 30+ · PA 25+ · Spam Score normally 10% or below</p><p id="quality-status" role="status" hidden></p><div id="review-views" hidden><button id="unscored-shortcut" type="button" onclick="view('unscored',true)"></button> <button id="rejected-shortcut" type="button" onclick="view('rejected',true)"></button></div><p>Free evidence is not a guarantee of eligibility or acceptance. Quality scores are calculated automatically from accessible pages. No API key required.</p><details open><summary>Free automatic quality analysis</summary><p>Site quality: HTTPS, title, description, meta indexability and content. Page readiness: metadata, submission action and free evidence. Risk indicators: technical warning signs, not a spam probability. Higher risk is worse. These are local heuristics, not DA, PA or Moz Spam Score.</p><button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p></details><button id="export" onclick="download()">Export new listings to Excel</button><p id="exportstatus" role="status"></p><div class="scroll"><table id="table" hidden></table></div></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,activeSearchKey='',searched=false,exportInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set();
-const $=id=>document.getElementById(id);const views={
-all:['Listing opportunities','Submission links from your search, with qualified listings first.'],
+const $=id=>document.getElementById(id);
+const MIN_DA=30,MIN_PA=25;
+const views={
+all:['Qualified listings','Submission links that meet your SEO score requirements.'],
 new:['New for Excel','Qualified listings that have yet to be exported from this browser.'],
 free:['Verified listings','Qualified listings whose free submission and eligibility you confirmed.'],
 pending:['Pending verification','Qualified listings that still need confirmation of free submission or eligibility.'],
@@ -90,34 +92,36 @@ const quality=seoQuality(row);
 if(quality==='Missing scores')unscored.push(row);
 if(quality==='Below minimum'||quality==='Avoid')rejected.push(row);
 }
-const all=[...eligible,...unscored,...rejected];
 const visible={
-all,
+all:eligible,
 new:eligible.filter(row=>!row.downloaded),
 free:eligible.filter(row=>reviewStatus(row)==='Verified'),
 pending:eligible.filter(row=>reviewStatus(row)==='Pending'),
 unscored,
 rejected,
-metrics:all,
+metrics:[...eligible,...unscored,...rejected],
 }[mode];
 let message='';
 if(!searched&&!rows.length){
 message='Enter a website and click Find listings to use this view.';
 }else if(!visible.length){
 message={
-all:'No matching submission pages found. Try another location or industry.',
+all:unscored.length||rejected.length?'No listings meet the SEO score requirements. Review the other submission links below.':'No matching submission pages found. Try another location or industry.',
 new:eligible.length?'The qualified listings in this search were already exported.':'No listings qualify for Excel in this search.',
-free:'No listings confirmed yet. Use Confirm free & eligible in All listings.',
+free:'No listings confirmed yet. Use Confirm free & eligible in Qualified listings.',
 pending:'No qualified listings are awaiting confirmation.',
 unscored:'No listings are waiting for SEO scores.',
 rejected:'No listings failed an SEO score cutoff.',
 metrics:'No listing scores to show.',
 }[mode];
-}else if(mode==='all'&&!eligible.length){
-message='No links qualify for Excel yet. Check the SEO quality column for each submission link.';
 }
 state.hidden=!message;
 state.textContent=message;
+$('review-views').hidden=mode!=='all'||!(unscored.length||rejected.length);
+$('unscored-shortcut').hidden=!unscored.length;
+$('unscored-shortcut').textContent='Needs scores ('+unscored.length+')';
+$('rejected-shortcut').hidden=!rejected.length;
+$('rejected-shortcut').textContent='Rejected ('+rejected.length+')';
 $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
 if(searched||rows.length)$('count').textContent=eligible.length;
 t.replaceChildren();
@@ -284,7 +288,7 @@ return Number.isFinite(score)&&score>=0&&score<=100?score:null;
 }
 function seoQuality(row){
 const [da,pa,spam]=['DA','PA','Spam score'].map(key=>scoreValue(row[key]));
-if((da!=null&&da<20)||(pa!=null&&pa<15))return 'Below minimum';
+if((da!=null&&da<MIN_DA)||(pa!=null&&pa<MIN_PA))return 'Below minimum';
 if(spam!=null&&spam>10){
 try{
 const link=new URL(row['Trust evidence URL']);
@@ -293,7 +297,7 @@ if(da!=null&&pa!=null&&typeof row['Trust review note']==='string'&&row['Trust re
 return 'Avoid';
 }
 if([da,pa,spam].includes(null))return 'Missing scores';
-return da>=30&&pa>=20&&spam<5?'Preferred':'Acceptable';
+return spam<5?'Preferred':'Acceptable';
 }
 function reviewStatus(row){
 const tier=seoQuality(row);

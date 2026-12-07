@@ -8,14 +8,14 @@ DA, PA and Spam Score workflow
 
 1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings.
 2. Select a Submission type to target one of the 19 supported methods. General discovery focuses on directories and business listings.
-3. Open SEO analysis or All listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
-4. Results require DA 20+, PA 15+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. Use Rejected to see counts for rejected or unscored candidates.
+3. Open SEO analysis or Qualified listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
+4. Qualified listings and Excel exports require DA 30+, PA 25+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. Use Needs scores or Rejected to review other links.
 5. Review the submission route, the free option and eligibility. Record those checks with Confirm free & eligible. This confirmation is saved in the browser.
 6. Click Export new listings to Excel to download new listings from the current search. Sheet1 and Authority metrics include every new listing, with review status, provider and PA scope available in Authority metrics.
 
 Report history
 
-All listings shows current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
+Qualified listings shows current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
 
 The hosted app records a listing once your browser receives the Excel report. The local app records it when it prepares the report. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
 
