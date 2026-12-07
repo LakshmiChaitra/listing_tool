@@ -14,7 +14,8 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
 #country-list{max-height:230px;overflow:auto}
 @media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav aria-label="Listing views">
-<button type="button" data-view="all" onclick="view('all',true)">All listings</button>
+<button type="button" data-view="all" onclick="view('all',true)">Free listings</button>
+<button type="button" data-view="paid" onclick="view('paid',true)">Paid under $5</button>
 <button type="button" data-view="qualified" onclick="view('qualified',true)">Qualified listings</button>
 <button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
 <button type="button" data-view="free" onclick="view('free',true)">Verified listings</button>
@@ -45,22 +46,23 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <label>Add sites from a CSV or TXT file <input type="file" id="existing-file" accept=".csv,.txt,text/csv,text/plain"></label>
 <p id="existing-status" role="status"></p>
 </details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results">
-<h2 id="heading">All listings</h2><p id="guide"></p><p id="quality-status" role="status" hidden></p>
+<h2 id="heading">Free listings</h2><p id="guide"></p><p id="quality-status" role="status" hidden></p>
 <button id="copy-links" type="button" onclick="copySubmissionUrls()" hidden>Copy all submission URLs</button>
 <button id="export" onclick="download()">Export new listings to Excel</button>
-<p>Qualified listings and Excel require DA 30+ · PA 25+ · Spam Score normally 10% or below.</p>
+<p id="free-thresholds">Qualified listings and Excel require DA 30+ · PA 25+ · Spam Score normally 10% or below.</p>
 <p id="sort-order" hidden>Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.</p>
 <p id="copy-status" role="status" hidden></p><p id="exportstatus" role="status"></p>
 <div class="scroll"><table id="table" hidden></table></div>
-<details><summary>Free automatic quality analysis</summary>
+<details id="quality-analysis"><summary>Free automatic quality analysis</summary>
 <p>Site quality, page readiness, and risk indicators come from checks on accessible pages. DA, PA, and Spam Score come from the sources shown with each score.</p>
 <button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p>
-</details></section></main><script src="/browser-history.js"></script><script>let rows=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
+</details></section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set();
 const $=id=>document.getElementById(id);
 const MIN_DA=30,MIN_PA=25;
 const views={
-all:['All listings','Submission URLs found for your website, industry, and selected locations. Check each publisher’s eligibility before applying.'],
+all:['Free listings','Free submission options for your website, industry, and selected locations.'],
+paid:['Paid under $5','Publisher-listed prices below US$5 per charge, before any taxes. Check the billing period and current price before paying.'],
 qualified:['Qualified listings','Submission links that meet your SEO score requirements.'],
 new:['New for Excel','Qualified listings that have yet to be exported from this browser.'],
 free:['Verified listings','Qualified listings whose free submission and eligibility you confirmed.'],
@@ -109,6 +111,7 @@ if(quality==='Below minimum'||quality==='Avoid')rejected.push(row);
 }
 const visible={
 all:candidates,
+paid:rankedListings(paidRows),
 qualified:eligible,
 new:eligible.filter(row=>!row.downloaded),
 free:eligible.filter(row=>reviewStatus(row)==='Verified'),
@@ -118,12 +121,13 @@ rejected,
 metrics:candidates,
 }[mode];
 let message='';
-if(!searched&&!rows.length){
+if(!searched&&!rows.length&&!paidRows.length){
 message='Enter a website and click Find listings to use this view.';
 }else if(!visible.length){
 message={
-all:'No matching submission pages found. Try another location or industry.',
-qualified:'No listings meet the SEO score requirements. Open All listings to see every submission link found.',
+all:'No matching free submission pages found. Try another location or industry.',
+paid:'No matching paid listings with a published price under US$5 were found.',
+qualified:'No listings meet the SEO score requirements. Open Free listings to see every free submission link found.',
 new:eligible.length?'The qualified listings in this search were already exported.':'No listings qualify for Excel in this search.',
 free:'No listings confirmed yet. Use Confirm free & eligible in Qualified listings.',
 pending:'No qualified listings are awaiting confirmation.',
@@ -136,13 +140,17 @@ state.hidden=!message;
 state.textContent=message;
 $('copy-links').hidden=mode!=='all'||!candidates.length;
 $('copy-status').hidden=mode!=='all'||!$('copy-status').textContent;
+$('export').hidden=mode==='paid';
+$('exportstatus').hidden=mode==='paid';
+$('free-thresholds').hidden=mode==='paid';
+$('quality-analysis').hidden=mode==='paid';
 $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
 if(searched||rows.length)$('count').textContent=eligible.length;
 t.replaceChildren();
 t.hidden=!visible.length;
-$('sort-order').hidden=t.hidden;
+$('sort-order').hidden=t.hidden||mode==='paid';
 if(t.hidden)return;
-let cols=mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+let cols=mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Review status'){
 c.textContent=reviewStatus(r);
 if(eligible.includes(r)&&r['Metric provider']&&r['Metric date']&&(!r['Free confirmed']||!r['Eligibility confirmed'])){
@@ -153,7 +161,8 @@ button.addEventListener('click',()=>confirmListing(r));c.append(button);
 }
 else if(k==='SEO quality'){c.textContent=seoQuality(r)}
 else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':eligible.includes(r)?'New for Excel':'Ineligible'}
-else if(k==='Free evidence'&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
+else if(k==='Price (USD)'){c.textContent='$'+r[k].toFixed(2)}
+else if((k==='Free evidence'||k==='Price evidence')&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
@@ -177,6 +186,7 @@ if($('exclude').value!==[...existingSites].join('\n')){
 if(!await saveExisting()){$('go').disabled=false;return}
 }
 rows=[];
+paidRows=[];
 searched=false;
 for(const id of ['checked','count','dupes'])$(id).textContent='—';
 $('metricstatus').textContent='';
@@ -197,14 +207,16 @@ rows=browserHistory.mergeSearch(key,[]);
 if(rows.length)$('status').textContent='Showing saved listings while checking for new ones…';
 }catch{/* A live search can still run when browser storage is unavailable. */}
 }
-view('all');
+view(mode==='paid'?'paid':'all');
 const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(criteria),signal:controller.signal};
-if(useBrowserHistory&&!rows.length){
+if(useBrowserHistory){
 fetch('/search-preview',options)
 .then(response=>response.ok?response.json():null)
 .then(preview=>{
-if(!waitingForLive||!preview?.rows.length||rows.length)return;
-rows=preview.rows;
+if(!waitingForLive||!preview)return;
+paidRows=preview.paid_rows??[];
+if(!rows.length)rows=preview.rows;
+if(!rows.length&&!paidRows.length)return;
 try{
 const key=browserHistory.searchKey(criteria);
 rows=browserHistory.mergeSearch(key,rows);
@@ -221,6 +233,7 @@ waitingForLive=false;
 if(!response.ok||!result)throw Error(result?.error||'Live search is temporarily unavailable.');
 const messages=['Industry: '+result.category,result.notice];
 rows=result.rows;
+paidRows=result.paid_rows??[];
 useBrowserHistory=result.browser_history;
 if(useBrowserHistory){
 try{
@@ -242,7 +255,7 @@ $('status').textContent=messages.filter(Boolean).join(' · ');
 render();
 }catch(error){
 const message=error.name==='AbortError'?'Live search took too long.':error.message;
-$('status').textContent=rows.length?message+' The preview is still available.':message;
+$('status').textContent=(rows.length||paidRows.length)?message+' The preview is still available.':message;
 }finally{
 waitingForLive=false;
 clearTimeout(timer);
@@ -350,8 +363,8 @@ return tier!=='Missing scores'&&row['Metric provider']&&row['Metric date']&&(con
 function qualifies(quality){
 return ['Preferred','Acceptable','Trust review'].includes(quality);
 }
-function rankedListings(){
-return rows.filter(row=>!isExisting(row)).map(row=>{
+function rankedListings(listings=rows){
+return listings.filter(row=>!isExisting(row)).map(row=>{
 const [pa,da,spam]=['PA','DA','Spam score'].map(key=>scoreValue(row[key]));
 const quality=seoQuality(row);
 const group=qualifies(quality)?Number(quality==='Trust review'):2+Number([pa,da,spam].includes(null));

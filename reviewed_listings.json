@@ -222,5 +222,38 @@
     "all_industries": true,
     "region": "USA",
     "type": "Business Listing"
+  },
+  {
+    "id": "businessbooky-premium",
+    "url": "https://www.businessbooky.com/",
+    "submit": "https://www.businessbooky.com/user/addlisting",
+    "source": "https://www.businessbooky.com/pricing",
+    "evidence": "The publisher advertises a limited-time one-time $4.99 price for the Premium listing.",
+    "checked": "2026-12-07",
+    "requirements": "Sign in to add a listing and confirm the current offer before paying.",
+    "all_industries": true,
+    "type": "Business Listing",
+    "paid_price": {
+      "currency": "USD",
+      "cents": 499,
+      "billing": "One-time offer"
+    }
+  },
+  {
+    "id": "asksharifah",
+    "url": "https://www.asksharifah.com/",
+    "submit": "https://www.asksharifah.com/add-business",
+    "source": "https://www.asksharifah.com/add-business",
+    "evidence": "The Business Listing plan costs $4.99 per year and publishes a searchable organization profile after review.",
+    "checked": "2026-12-07",
+    "requirements": "Select Business Listing. Optional upgrades cost extra.",
+    "all_industries": true,
+    "region": "USA",
+    "type": "Business Listing",
+    "paid_price": {
+      "currency": "USD",
+      "cents": 499,
+      "billing": "Renews annually"
+    }
   }
 ]

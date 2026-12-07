@@ -28,33 +28,48 @@ BUSINESS_TYPES = {BUSINESS_LISTING, LOCAL_CITATION}
 MAP_PROVIDERS = {'google', 'bing'}
 
 
-def reviewed_rows(category, website, regions, excluded, submission_type=''):
+def reviewed_rows(category, website, regions, excluded, submission_type='', *, paid=False):
     categories = {category}
     if website == 'grammarworkout.com' and category == 'Education':
         categories.add('Technology')
     rows = []
     for record in json.loads((BASE / 'reviewed_listings.json').read_text()):
+        price = record.get('paid_price')
+        if paid != (price is not None):
+            continue
+        if paid and not (price['currency'] == 'USD' and 0 < price['cents'] < 500):
+            continue
         region = record.get('region', 'Global')
         if (region != 'Global' and region not in regions) or (submission_type and record['type'] != submission_type):
             continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
-        if key in excluded or not 0 <= age <= 90 or not (
+        if key in excluded or not 0 <= age <= (30 if paid else 90) or not (
             record.get('all_industries') or categories.intersection(record['industries'])
         ):
             continue
-        rows.append({
+        row = {
             'Website': key, 'Submission URL': record['submit'], 'Category': category,
             'Search region': region, 'Submission Type': record['type'],
-            'Free evidence': f"Publisher review ({record['checked']}): {record['evidence']} {record['requirements']}",
             'Evidence URL': record['source'],
             'Status': 'Publisher review; live availability and eligibility pending',
             'DA': None, 'PA': None, 'Spam score': None,
-        })
+        }
+        evidence = f"Publisher review ({record['checked']}): {record['evidence']} {record['requirements']}"
+        if paid:
+            row.update({'Price (USD)': price['cents'] / 100, 'Billing': price['billing'],
+                        'Price evidence': evidence})
+        else:
+            row['Free evidence'] = evidence
+        rows.append(row)
     return rows
-FREE=re.compile(r'\b(?:free (?:basic |business |directory |standard )?(?:listing|submission|profile|account)|(?:list|add|submit|register|claim) (?:your |a )?(?:business|website|site|product|tool|listing|company) (?:for free|free)|no (?:listing |submission )?fee|free to (?:list|submit|join|register))\b',re.I)
+FREE=re.compile(r'\b(?:free (?:basic |business |directory |standard )?(?:listing|submission|profile)|(?:list|add|submit|register|claim) (?:your |a )?(?:business|website|site|product|tool|listing|company) (?:for free|free)|no (?:listing |submission )?fee|free to (?:list|submit))\b',re.I)
 ACTION=re.compile(r'add|submit|list your|claim|register|sign up|join',re.I)
 PAID=re.compile(r'(?:listing|submission|membership) (?:fee|cost) (?:of |is )?\$|paid listings only|paid membership required|subscription required',re.I)
+NO_FREE_LISTING = re.compile(
+    r'\b(?:no free (?:business |basic )?listings?|listings? (?:are|is) (?:not free|paid only)'
+    r'|only paid (?:business )?listings?|(?:payment|paid plan) required (?:to list|to publish))\b', re.I
+)
 EDUCATION_FREE = re.compile(
     r'\b(?:free (?:resource|app) submissions?|(?:submit|add|contribute) (?:your |a |an )?'
     r'(?:learning resources?|educational resources?|teaching materials?|(?:language learning )?app) (?:for free|at no cost))\b',
@@ -144,10 +159,10 @@ def verify_business(url, region, category, submission_type):
         free = FREE_PROFILE.search(details) or FREE_BUSINESS.search(details)
         if not free and candidate in routes:
             free = free_listing
-        if not free or PAID.search(details):
+        context = details + ' ' + body
+        if not free or PAID.search(details) or NO_FREE_LISTING.search(context):
             continue
         market = REGIONAL_MARKETS.get(region, re.escape(region))
-        context = details + ' ' + body
         if not re.search(r'(?<!\w)(?:' + market + r')(?!\w)', context, re.I):
             continue
         if category in CATS and not any(re.search(r'\b' + re.escape(word) + r's?\b', context, re.I)
@@ -195,7 +210,7 @@ def verify(item):
                 route = re.search(r'add|submit|claim|register|listing|upload|contribut|write|post|signup|join|create',
                                   urlsplit(actual).path, re.I)
                 action = p.find('form') or any(ACTION.search(a.get_text(' ',strip=True)) for a in p.find_all('a'))
-                if m and not PAID.search(body) and action and (route or terms):
+                if m and not PAID.search(body) and not NO_FREE_LISTING.search(body) and action and (route or terms):
                     evidence=body[max(0,m.start()-55):m.end()+85]
                     row = {'Website':domain(actual),'Submission URL':actual,'Category':category,'Search region':region,'Free evidence':evidence,'Status':'Free option indicated; eligibility and checkout not tested','Opportunity score':60+ (20 if category!='General Business' else 0)+ (10 if ACTION.search(urlsplit(actual).path) else 0),'DA':None,'PA':None,'Spam score':None}
                     row['Submission Type'] = submission_type or ('Niche Directory Submission' if EDUCATION_FREE.search(evidence) else 'Business Listing')

@@ -217,7 +217,7 @@ def search():
         site = host_key(url)
         preview_only = request.endpoint == 'search_preview'
         if preview_only and industry == 'Auto' and site != 'grammarworkout.com':
-            return jsonify(rows=[])
+            return jsonify(rows=[], paid_rows=[])
 
         body, final, notice = '', url, ''
         if industry == 'Auto':
@@ -242,8 +242,11 @@ def search():
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
         excluded.update(website_domains(data.get('existing_sites', [])))
         reviewed_options = reviewed_rows(industry, domain(url), regions, excluded, submission_type)
+        paid_rows = reviewed_rows(industry, domain(url), regions, excluded, submission_type, paid=True)
+        if paid_rows:
+            attach(paid_rows, include_saved=not PUBLIC)
         if preview_only:
-            return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)))
+            return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)), paid_rows=paid_rows)
 
         tasks = []
         niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
@@ -301,7 +304,7 @@ def search():
             results, authority_notice = attach(list(rows.values()), include_saved=False), ''
         else:
             results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
-        return jsonify(category=industry, rows=preview_rows(results),
+        return jsonify(category=industry, rows=preview_rows(results), paid_rows=paid_rows,
                        checked=len(found), unchecked=unchecked, duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
@@ -386,7 +389,8 @@ def export():
 
     listings = {}
     for row in rows:
-        if (isinstance(row, dict) and quality(row) in ('Preferred', 'Acceptable', 'Trust review')
+        if (isinstance(row, dict) and 'Price (USD)' not in row
+                and quality(row) in ('Preferred', 'Acceptable', 'Trust review')
                 and (key := listing_key(row.get('Submission URL')))):
             listings.setdefault(key, row)
     if not listings:
