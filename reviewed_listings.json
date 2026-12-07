@@ -187,6 +187,40 @@
     "requirements": "For U.S. businesses. Create an account, confirm your email, and provide a business address to add the profile.",
     "all_industries": true,
     "region": "USA",
-    "type": "Local Citation Submission"
+    "type": "Business Listing"
+  },
+  {
+    "id": "addyp",
+    "url": "https://addyp.com/",
+    "submit": "https://addyp.com/user/select-plan",
+    "source": "https://www.addyp.com/",
+    "evidence": "AddYP lets business owners create a free directory listing with no credit card required.",
+    "checked": "2026-12-07",
+    "requirements": "Create an account, select the free listing, then add your business category, country and contact information.",
+    "all_industries": true,
+    "type": "Business Listing"
+  },
+  {
+    "id": "cybo",
+    "url": "https://www.cybo.com/",
+    "submit": "https://www.cybo.com/add-business",
+    "source": "https://support.cybo.com/hc/en-us/articles/8806326588941-How-do-I-Create-a-Cybo-Account",
+    "evidence": "A free Cybo account lets you add or claim a business profile in the directory.",
+    "checked": "2026-12-07",
+    "requirements": "Select your country and enter the business name and contact details. Verify your account to manage the listing.",
+    "all_industries": true,
+    "type": "Business Listing"
+  },
+  {
+    "id": "manta",
+    "url": "https://www.manta.com/",
+    "submit": "https://www.manta.com/business-listings/add-your-company",
+    "source": "https://www.manta.com/contact/",
+    "evidence": "Manta offers free registration for a business profile in its U.S. directory.",
+    "checked": "2026-12-07",
+    "requirements": "Provide company information for a U.S. business using the registration form.",
+    "all_industries": true,
+    "region": "USA",
+    "type": "Business Listing"
   }
 ]

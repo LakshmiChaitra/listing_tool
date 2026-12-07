@@ -25,17 +25,17 @@ SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encodin
 BUSINESS_LISTING = 'Business Listing'
 LOCAL_CITATION = 'Local Citation Submission'
 BUSINESS_TYPES = {BUSINESS_LISTING, LOCAL_CITATION}
+MAP_PROVIDERS = {'google', 'bing'}
 
 
 def reviewed_rows(category, website, regions, excluded, submission_type=''):
     categories = {category}
     if website == 'grammarworkout.com' and category == 'Education':
         categories.add('Technology')
-    allowed_types = BUSINESS_TYPES if submission_type == BUSINESS_LISTING else {submission_type}
     rows = []
     for record in json.loads((BASE / 'reviewed_listings.json').read_text()):
         region = record.get('region', 'Global')
-        if (region != 'Global' and region not in regions) or (submission_type and record['type'] not in allowed_types):
+        if (region != 'Global' and region not in regions) or (submission_type and record['type'] != submission_type):
             continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
@@ -115,9 +115,13 @@ def has_listing_form(page):
 def verify_business(url, region, category, submission_type):
     from metrics import score
 
+    if submission_type == BUSINESS_LISTING and extract(url).domain in MAP_PROVIDERS:
+        return None
     try:
         page, final = fetch(url)
     except RequestException:
+        return None
+    if submission_type == BUSINESS_LISTING and extract(final).domain in MAP_PROVIDERS:
         return None
     routes = list(dict.fromkeys(business_routes(page, final)))[:3]
     body = text(page)

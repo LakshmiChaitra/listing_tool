@@ -287,7 +287,8 @@ def search():
             if row and row['Website'] not in excluded:
                 rows.setdefault(listing_key(row['Submission URL']), row)
         if not BROWSER_HISTORY:
-            version = 'business-routes-v1' if submission_type in BUSINESS_TYPES else 'guidelines'
+            version = {BUSINESS_LISTING: 'business-routes-v2', LOCAL_CITATION: 'business-routes-v1'}.get(
+                submission_type, 'guidelines')
             remember_discovery(site, f'{version}:{selected_industry}:{submission_type}', regions, rows, excluded)
         discovered_count = len(rows)
         for row in reviewed_options:
