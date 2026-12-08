@@ -180,7 +180,11 @@ def public_results(pool, action, items, timeout):
 def search_query(task):
     query, region, category, submission_type = task
     try:
-        hits = DDGS(timeout=5).text(query, max_results=8)
+        if submission_type in BUSINESS_TYPES:
+            # Searching every available DDGS backend could outlast the public request deadline.
+            hits = DDGS(timeout=4).text(query, max_results=8, backend='google,yahoo')
+        else:
+            hits = DDGS(timeout=5).text(query, max_results=8)
     except Exception:
         return [], True
     return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
