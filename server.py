@@ -6,6 +6,7 @@ from secrets import compare_digest
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import zip_longest
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
@@ -15,7 +16,7 @@ from flask import Flask, g, request, jsonify, send_file
 from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
-from engine import (BASE, BUSINESS_LISTING, BUSINESS_TYPES, CATS, LOCAL_CITATION,
+from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, BUSINESS_TYPES, CATS, LOCAL_CITATION,
                     SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from metrics import enrich
@@ -184,6 +185,54 @@ def search_query(task):
         return [], True
     return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
 
+
+def business_queries(region, niche, submission_type):
+    market = {'USA': 'United States', 'United Arab Emirates': 'UAE', 'Global': 'worldwide'}.get(region, region)
+    if region.endswith(', USA'):
+        market = '"' + region.removesuffix(', USA') + '" United States'
+    directory = 'local business directory' if submission_type == LOCAL_CITATION else 'business directory'
+    queries = [f'{market} {directory} add your company',
+               f'{market} {directory} free listing submit company',
+               f'{market} {niche if niche != "General Business" else "local"} directory claim or submit business']
+    if region == 'Qatar':
+        queries.insert(1, 'دليل الشركات قطر أضف شركتك مجانا إدراج شركة')
+    elif region == 'United Arab Emirates':
+        queries.insert(1, 'دليل الشركات الإمارات أضف شركتك مجانا إدراج شركة')
+    return queries
+
+
+def search_candidates(search_results, excluded, reviewed, business):
+    candidates, duplicates = {}, set()
+    known_pages = {listing_key(row['Submission URL']) for row in reviewed}
+    # Take a result from each query before considering the next result from any query.
+    for batch in zip_longest(*(hits for hits, _ in search_results)):
+        for hit in batch:
+            if hit is None:
+                continue
+            link, region, category, kind = hit
+            if not isinstance(link, str) or not link.startswith(('https://', 'http://')):
+                continue
+            page = listing_key(link)
+            if not page or page in known_pages:
+                continue
+            key = domain(link)
+            if key in excluded:
+                duplicates.add(key)
+                continue
+            if key:
+                candidates.setdefault((page, region), ((link, region, category, kind), (key, region)))
+    hits = candidates.values()
+    if not business:
+        return [hit for hit, _ in hits], duplicates
+
+    domains, links = {}, []
+    for hit, domain_region in sorted(hits, key=lambda entry: not ACTION_PATH.search(urlsplit(entry[0][0]).path)):
+        if domains.get(domain_region, 0) < 2:
+            links.append(hit)
+            domains[domain_region] = domains.get(domain_region, 0) + 1
+    return links, duplicates
+
+
 def preview_rows(rows):
     return [
         dict(row, listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
@@ -254,23 +303,17 @@ def search():
         if preview_only:
             return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)), paid_rows=paid_rows)
 
-        tasks = []
+        regional_tasks = []
         niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
         for region in regions:
             if submission_type in BUSINESS_TYPES:
-                market = {'USA': 'United States', 'United Arab Emirates': 'UAE',
-                          'Global': 'worldwide'}.get(region, region)
-                if region.endswith(', USA'):
-                    market = '"' + region.removesuffix(', USA') + '" United States'
-                directory = 'local business directory' if submission_type == LOCAL_CITATION else 'business directory'
-                queries = [f'{niche} {directory} "{action}" {market}'
-                           for action in ('add your business', 'free business listing')]
+                queries = business_queries(region, niche, submission_type)
             else:
                 terms = SUBMISSION_TYPES[submission_type].split('|')
                 queries = [f'{niche} free "{term}" {region}' for term in terms[:2]]
-            tasks.extend((query, region, industry, submission_type) for query in queries)
+            regional_tasks.append([(query, region, industry, submission_type) for query in queries])
+        tasks = [task for group in zip_longest(*regional_tasks) for task in group if task is not None]
 
-        candidates, duplicates = {}, set()
         timed_out = 0
         if PUBLIC:
             search_results, timed_out = public_results(public_search_pool, search_query, tasks, timeout=12)
@@ -278,22 +321,17 @@ def search():
             with ThreadPoolExecutor(max_workers=6) as pool:
                 search_results = list(pool.map(search_query, tasks))
         failures = timed_out + sum(failed for _, failed in search_results)
-        for hits, _ in search_results:
-            for link, region, category, candidate_type in hits:
-                if not link.startswith(('https://', 'http://')):
-                    continue
-                key = domain(link)
-                if key in excluded:
-                    duplicates.add(key)
-                elif key and (page := listing_key(link)):
-                    candidates.setdefault(page, (link, region, category, candidate_type))
+        candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
+                                                   submission_type in BUSINESS_TYPES)
 
-        unchecked = 0
+        unchecked = deferred = 0
         if PUBLIC:
-            found, unchecked = public_results(public_page_pool, verify, candidates.values(), timeout=14)
+            # Bound work on the shared deployment while letting winners finish verification.
+            deferred = max(0, len(candidates) - 24)
+            found, unchecked = public_results(public_page_pool, verify, candidates[:24], timeout=18)
         else:
             with ThreadPoolExecutor(max_workers=8) as pool:
-                found = list(pool.map(verify, candidates.values()))
+                found = list(pool.map(verify, candidates))
         rows = {}
         for row in found:
             if row and row['Website'] not in excluded:
@@ -312,7 +350,8 @@ def search():
         else:
             results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
         return jsonify(category=industry, rows=preview_rows(results), paid_rows=paid_rows,
-                       checked=len(found), unchecked=unchecked, duplicates=len(duplicates), failed_queries=failures,
+                       checked=len(found), unchecked=unchecked, deferred=deferred,
+                       duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:

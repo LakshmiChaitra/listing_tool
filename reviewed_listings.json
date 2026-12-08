@@ -391,5 +391,41 @@
     "region": "USA",
     "state_sections": true,
     "type": "Business Listing"
+  },
+  {
+    "id": "companies-in-qatar",
+    "url": "https://companiesinqatar.com/",
+    "submit": "https://companiesinqatar.com/add-listing/",
+    "source": "https://companiesinqatar.com/add-listing/",
+    "evidence": "The publisher offers a free company page in the Qatar business directory.",
+    "checked": "2026-12-08",
+    "requirements": "Complete the business name, category and contact fields. The publisher reviews submissions.",
+    "all_industries": true,
+    "region": "Qatar",
+    "type": "Business Listing"
+  },
+  {
+    "id": "qatar-loving",
+    "url": "https://www.qatarloving.com/",
+    "submit": "https://www.qatarloving.com/business/post-new-business",
+    "source": "https://www.qatarloving.com/business/post-new-business",
+    "evidence": "QatarLoving provides a free Add New Business form for its Qatar directory.",
+    "checked": "2026-12-08",
+    "requirements": "Enter the Qatar business name, category, location and contact details.",
+    "all_industries": true,
+    "region": "Qatar",
+    "type": "Business Listing"
+  },
+  {
+    "id": "ugacoq-business",
+    "url": "https://www.ugacoq.org/",
+    "submit": "https://www.ugacoq.org/businesssubmission.html",
+    "source": "https://www.ugacoq.org/businesssubmission.html",
+    "evidence": "The Ugandan Community in Qatar offers free local business and service listings.",
+    "checked": "2026-12-08",
+    "requirements": "Use the community directory form and provide a Qatar location. Check the publisher’s eligibility before applying.",
+    "all_industries": true,
+    "region": "Qatar",
+    "type": "Business Listing"
   }
 ]

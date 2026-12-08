@@ -250,7 +250,8 @@ $('count').textContent=eligibleRows().length;
 $('dupes').textContent=result.duplicates;
 if(result.failed_queries===result.total_queries)messages.push('Live search is unavailable.');
 else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries did not finish.');
-if(result.unchecked)messages.push('Some listing pages took too long to check.');
+if(result.unchecked)messages.push(result.unchecked+' listing pages did not finish verification.');
+if(result.deferred)messages.push(result.deferred+' additional search hits were outside this search’s verification limit.');
 if(result.reviewed)messages.push('Includes '+result.reviewed+' previously reviewed opportunities.');
 
 $('status').textContent=messages.filter(Boolean).join(' · ');

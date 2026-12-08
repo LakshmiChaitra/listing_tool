@@ -70,10 +70,14 @@ def reviewed_rows(category, website, regions, excluded, submission_type='', *, p
     return rows
 FREE=re.compile(r'\b(?:free (?:basic |business |directory |standard )?(?:listing|submission|profile)|(?:list|add|submit|register|claim) (?:your |a )?(?:business|website|site|product|tool|listing|company) (?:for free|free)|no (?:listing |submission )?fee|free to (?:list|submit))\b',re.I)
 ACTION=re.compile(r'add|submit|list your|claim|register|sign up|join',re.I)
-PAID=re.compile(r'(?:listing|submission|membership) (?:fee|cost) (?:of |is )?\$|paid listings only|paid membership required|subscription required',re.I)
+PAID = re.compile(
+    r'(?:listing|submission|membership) (?:fee|cost) (?:of |is )?(?:\$|QAR|AED)\s*(?:[1-9]\d*|0\.\d*[1-9])'
+    r'|paid listings only|paid membership required|subscription required', re.I
+)
 NO_FREE_LISTING = re.compile(
     r'\b(?:no free (?:business |basic )?listings?|listings? (?:are|is) (?:not free|paid only)'
-    r'|only paid (?:business )?listings?|(?:payment|paid plan) required (?:to list|to publish))\b', re.I
+    r'|only paid (?:business )?listings?|(?:payment|paid plan) required (?:to list|to publish)'
+    r'|(?:لا يوجد|لا يتوفر|لا نوفر)\s+(?:أي\s+)?(?:إدراج|إضافة|تسجيل)\s+مجاني)\b', re.I
 )
 EDUCATION_FREE = re.compile(
     r'\b(?:free (?:resource|app) submissions?|(?:submit|add|contribute) (?:your |a |an )?'
@@ -86,24 +90,30 @@ BUSINESS_ACTION = re.compile(
     r'(?:business|company|supplier)(?: (?:profile|listing))?'
     r'|(?:add|claim|create) (?:your |a |an |new )?(?:free |business |company )?listing'
     r'|(?:apply for|join) (?:a |our |the )?(?:free |basic |business |supplier )*(?:listing|directory|supplier list)'
-    r'|get (?:your (?:business|company) )?listed|list (?:yourself|for free))\b', re.I
+    r'|(?:add|post) (?:a )?new business|get (?:your (?:business|company) )?listed|list (?:yourself|for free)'
+    r'|(?:أضف|إضافة|اضف|أدرج|سجل|سجّل|تسجيل)\s+(?:شركتك|شركة|نشاطك|نشاط|عملك|مؤسستك))\b', re.I
 )
 FREE_PROFILE = re.compile(
     r'\b(?:free (?:basic |standard )?(?:(?:business|company|supplier|directory) )?(?:listing|profile)s?'
     r'|(?:add|list|claim|register) (?:your |a |the )?(?:business|company|supplier|listing|profile)'
     r'(?: listing| profile)? (?:for free|at no (?:cost|charge))'
-    r'|(?:listing|profile) (?:is |are )?(?:free|at no (?:cost|charge)))\b', re.I
+    r'|(?:listing|profile) (?:is |are )?(?:free|at no (?:cost|charge))'
+    r'|(?:إدراج|إضافة|تسجيل|أضف|اضف|أدرج|سجل|سجّل)\s+(?:شركتك|شركة|نشاطك|نشاط|عملك|مؤسستك)?'
+    r'\s*(?:مجان[ً]?ا[ً]?|مجاني[ة]?|بدون رسوم))\b', re.I
 )
-BUSINESS_FIELD = re.compile(r'\b(?:business|company|supplier)\s*(?:name|details|website|address|category)\b', re.I)
+BUSINESS_FIELD = re.compile(
+    r'\b(?:(?:business|company|supplier)\s*(?:name|details|website|address|category)'
+    r'|(?:اسم|عنوان|موقع)\s+(?:الشركة|النشاط|المؤسسة))\b', re.I
+)
 ACTION_PATH = re.compile(
-    r'(?:^|/)(?:add|claim|submit|list|register|signup|sign-up|create|apply|join|get-listed|free-listing)'
-    r'(?:[/._-]|$)|(?:business|company|supplier)[_-](?:registration|listing|signup|sign-up)', re.I
+    r'(?:^|/)(?:add|claim|submit|list|register|signup|sign-up|create|apply|join|get-listed|free-listing|post-new-business)'
+    r'(?:[/._-]|$)|(?:business|company|supplier)[_-]?(?:registration|listing|submission|signup|sign-up)', re.I
 )
 INFO_PATH = re.compile(r'(?:^|/)(?:blog|news|articles?|help|support|guides?|reviews?|about|faq)(?:[/._-]|$)', re.I)
 REGIONAL_MARKETS = {
     'USA': r'united states|usa|u\.s\.(?:a\.)?', 'United Kingdom': r'united kingdom|great britain|uk',
-    'United Arab Emirates': r'united arab emirates|uae|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain',
-    'Qatar': r'qatar|doha',
+    'United Arab Emirates': r'united arab emirates|uae|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain|الإمارات|الامارات|دبي|أبوظبي|أبو ظبي|الشارقة',
+    'Qatar': r'qatar|doha|قطر|الدوحة|دوحة',
     'Global': r'worldwide|across the world|global (?:business|supplier) directory|international (?:business|supplier) directory',
 }
 
@@ -121,7 +131,7 @@ def matches_market(region, page, url, context):
 
 def business_routes(page, url):
     for link in page.find_all('a', href=True):
-        label = link.get_text(' ', strip=True)
+        label = ' '.join((link.get_text(' ', strip=True), link.get('aria-label', ''), link.get('title', '')))
         if not BUSINESS_ACTION.search(label):
             continue
         try:
@@ -156,7 +166,7 @@ def verify_business(url, region, category, submission_type):
         return None
     if submission_type == BUSINESS_LISTING and extract(final).domain in MAP_PROVIDERS:
         return None
-    routes = list(dict.fromkeys(business_routes(page, final)))[:3]
+    routes = list(dict.fromkeys(business_routes(page, final)))[:2]
     body = text(page)
     free_listing = FREE_PROFILE.search(body) or FREE_BUSINESS.search(body)
     for candidate in [final, *routes]:
@@ -182,8 +192,11 @@ def verify_business(url, region, category, submission_type):
             continue
         if not matches_market(region, page, actual, context) and not matches_market(region, target, actual, context):
             continue
-        if category in CATS and not any(re.search(r'\b' + re.escape(word) + r's?\b', context, re.I)
-                                        for word in CATS[category]):
+        broad_directory = re.search(r'\b(?:all (?:industries|business categories|sectors)|each industry|any business category'
+                                    r'|جميع القطاعات|جميع الأنشطة)\b', context, re.I)
+        if category in CATS and not broad_directory and not any(
+            re.search(r'\b' + re.escape(word) + r's?\b', context, re.I) for word in CATS[category]
+        ):
             continue
         row = {
             'Website': domain(actual), 'Submission URL': actual, 'Category': category,
