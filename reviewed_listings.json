@@ -427,5 +427,50 @@
     "all_industries": true,
     "region": "Qatar",
     "type": "Business Listing"
+  },
+  {
+    "id": "indiamart",
+    "url": "https://www.indiamart.com/",
+    "submit": "https://seller.indiamart.com/",
+    "source": "https://help.indiamart.com/knowledge-base/create-free-catalog/",
+    "evidence": "IndiaMART offers a free seller account and supplier catalogue in its business directory.",
+    "checked": "2026-12-08",
+    "requirements": "For India-based suppliers. Verify your phone number and add business and product information.",
+    "industries": [
+      "Manufacturing",
+      "Retail"
+    ],
+    "region": "India",
+    "type": "Business Listing"
+  },
+  {
+    "id": "exportersindia",
+    "url": "https://www.exportersindia.com/",
+    "submit": "https://www.exportersindia.com/register-business-online",
+    "source": "https://www.exportersindia.com/help/premium-memberships.htm",
+    "evidence": "ExportersIndia offers free seller registration and a public company listing.",
+    "checked": "2026-12-08",
+    "requirements": "For Indian manufacturers, suppliers and exporters. Add at least three products or services to complete the listing.",
+    "industries": [
+      "Manufacturing",
+      "Retail"
+    ],
+    "region": "India",
+    "type": "Business Listing"
+  },
+  {
+    "id": "dial4trade",
+    "url": "https://www.dial4trade.com/",
+    "submit": "https://www.dial4trade.com/join-free.php",
+    "source": "https://www.dial4trade.com/knowledgebase/how-to-register-with-dial4trade.htm",
+    "evidence": "Dial4Trade offers free registration and lets businesses list products or services in a public catalogue.",
+    "checked": "2026-12-08",
+    "requirements": "Provide your company and contact details. The publisher may verify the business.",
+    "industries": [
+      "Manufacturing",
+      "Retail"
+    ],
+    "region": "India",
+    "type": "Business Listing"
   }
 ]

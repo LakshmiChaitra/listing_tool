@@ -444,7 +444,7 @@ def export():
                 and (key := listing_key(row.get('Submission URL')))):
             listings.setdefault(key, row)
     if not listings:
-        return jsonify(error='No listings meet the DA, PA and Spam Score requirements.'), 400
+        return jsonify(error='No listings meet the DA and Spam Score requirements.'), 400
     if BROWSER_HISTORY:
         return send_report(list(listings.values()))
 

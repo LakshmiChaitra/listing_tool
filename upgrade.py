@@ -1,8 +1,7 @@
 import re
 from urllib.parse import urlsplit
 
-MIN_DA = 30
-MIN_PA = 25
+MIN_DA = 20
 
 FREE_BUSINESS = re.compile(
     r'\b(?:free (?:basic |standard )?business listing|(?:add|list|submit|claim) your business (?:for free|free)|'
@@ -28,12 +27,12 @@ def trust_review(row):
 
 
 def quality(row):
-    da, pa, spam = (metric(row.get(key)) for key in ('DA', 'PA', 'Spam score'))
-    if (da is not None and da < MIN_DA) or (pa is not None and pa < MIN_PA):
+    da, spam = (metric(row.get(key)) for key in ('DA', 'Spam score'))
+    if da is not None and da < MIN_DA:
         return 'Below minimum'
     if spam is not None and spam > 10:
-        return 'Trust review' if trust_review(row) and da is not None and pa is not None else 'Avoid'
-    if None in (da, pa, spam):
+        return 'Trust review' if trust_review(row) and da is not None else 'Avoid'
+    if None in (da, spam):
         return 'Missing scores'
     return 'Preferred' if spam < 5 else 'Acceptable'
 

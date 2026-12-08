@@ -180,5 +180,25 @@
         "spam": 1
       }
     ]
+  },
+  {
+    "provider": "DAPA Checker (reported Moz metrics)",
+    "source": "https://padacheckers.com/",
+    "retrieved": "2026-12-08",
+    "scope": "Homepage",
+    "results": [
+      {
+        "url": "https://seller.indiamart.com/",
+        "da": 69,
+        "pa": 75,
+        "spam": 28
+      },
+      {
+        "url": "https://www.exportersindia.com/",
+        "da": 59,
+        "pa": 63,
+        "spam": 1
+      }
+    ]
   }
 ]

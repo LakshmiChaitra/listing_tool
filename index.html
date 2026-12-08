@@ -47,11 +47,11 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" onclick="saveExisting()">Save existing sites</button>
 <label>Add sites from a CSV or TXT file <input type="file" id="existing-file" accept=".csv,.txt,text/csv,text/plain"></label>
 <p id="existing-status" role="status"></p>
-</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Candidates checked<b id="checked">—</b></div><div class="card">Qualified listings<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results">
+</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Search pages checked<b id="checked">—</b></div><div class="card">Free listings found<b id="free-count">—</b></div><div class="card">Meet SEO cutoffs<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results">
 <h2 id="heading">Free listings</h2><p id="guide"></p><p id="quality-status" role="status" hidden></p>
 <button id="copy-links" type="button" onclick="copySubmissionUrls()" hidden>Copy all submission URLs</button>
 <button id="export" onclick="download()">Export new listings to Excel</button>
-<p id="free-thresholds">Qualified listings and Excel require DA 30+ · PA 25+ · Spam Score normally 10% or below.</p>
+<p id="free-thresholds">Qualified listings and Excel require DA 20+ · Spam Score normally 10% or below. PA is optional.</p>
 <p id="sort-order" hidden>Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.</p>
 <p id="copy-status" role="status" hidden></p><p id="exportstatus" role="status"></p>
 <div class="scroll"><table id="table" hidden></table></div>
@@ -61,7 +61,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 </details></section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set();
 const $=id=>document.getElementById(id);
-const MIN_DA=30,MIN_PA=25;
+const MIN_DA=20;
 const views={
 all:['Free listings','Free submission options for your website, industry, and selected locations.'],
 paid:['Paid under $5','Publisher-listed prices below US$5 per charge, before any taxes. Check the billing period and current price before paying.'],
@@ -69,7 +69,7 @@ qualified:['Qualified listings','Submission links that meet your SEO score requi
 new:['New for Excel','Qualified listings that have yet to be exported from this browser.'],
 free:['Verified listings','Qualified listings whose free submission and eligibility you confirmed.'],
 pending:['Pending verification','Qualified listings that still need confirmation of free submission or eligibility.'],
-unscored:['Needs scores','Submission links awaiting a DA, PA, or Spam Score.'],
+unscored:['Needs scores','Submission links awaiting Domain Authority or Spam Score.'],
 rejected:['Rejected','Submission links that failed an SEO score cutoff.'],
 metrics:['SEO analysis','SEO scores and page checks for listings in your search.'],
 };
@@ -147,7 +147,10 @@ $('exportstatus').hidden=mode==='paid';
 $('free-thresholds').hidden=mode==='paid';
 $('quality-analysis').hidden=mode==='paid';
 $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
-if(searched||rows.length)$('count').textContent=eligible.length;
+if(searched||rows.length){
+$('free-count').textContent=candidates.length;
+$('count').textContent=eligible.length;
+}
 t.replaceChildren();
 t.hidden=!visible.length;
 $('sort-order').hidden=t.hidden||mode==='paid';
@@ -190,7 +193,7 @@ if(!await saveExisting()){$('go').disabled=false;return}
 rows=[];
 paidRows=[];
 searched=false;
-for(const id of ['checked','count','dupes'])$(id).textContent='—';
+for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—';
 $('metricstatus').textContent='';
 const savedDomains=[...existingSites];
 const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:$('submission-type').value,
@@ -298,7 +301,7 @@ if(exportInProgress)return;
 if(!rows.length){status.textContent='Find listings before downloading a report.';return}
 const listings=eligibleRows().map(row=>confirmedListings.has(listingReviewKey(row))
 ?{...row,'Free confirmed':true,'Eligibility confirmed':true}:row);
-if(!listings.length){status.textContent='No listings meet the DA, PA and Spam Score requirements.';return}
+if(!listings.length){status.textContent='No listings meet the DA and Spam Score requirements.';return}
 exportInProgress=true;
 $('export').disabled=true;
 status.textContent='Preparing your report…';
@@ -346,16 +349,16 @@ const score=Number(String(value).trim().replace(/%$/,''));
 return Number.isFinite(score)&&score>=0&&score<=100?score:null;
 }
 function seoQuality(row){
-const [da,pa,spam]=['DA','PA','Spam score'].map(key=>scoreValue(row[key]));
-if((da!=null&&da<MIN_DA)||(pa!=null&&pa<MIN_PA))return 'Below minimum';
+const [da,spam]=['DA','Spam score'].map(key=>scoreValue(row[key]));
+if(da!=null&&da<MIN_DA)return 'Below minimum';
 if(spam!=null&&spam>10){
 try{
 const link=new URL(row['Trust evidence URL']);
-if(da!=null&&pa!=null&&typeof row['Trust review note']==='string'&&row['Trust review note'].trim()&&['http:','https:'].includes(link.protocol))return 'Trust review';
+if(da!=null&&typeof row['Trust review note']==='string'&&row['Trust review note'].trim()&&['http:','https:'].includes(link.protocol))return 'Trust review';
 }catch{}
 return 'Avoid';
 }
-if([da,pa,spam].includes(null))return 'Missing scores';
+if([da,spam].includes(null))return 'Missing scores';
 return spam<5?'Preferred':'Acceptable';
 }
 function reviewStatus(row){
@@ -370,7 +373,7 @@ function rankedListings(listings=rows){
 return listings.filter(row=>!isExisting(row)).map(row=>{
 const [pa,da,spam]=['PA','DA','Spam score'].map(key=>scoreValue(row[key]));
 const quality=seoQuality(row);
-const group=qualifies(quality)?Number(quality==='Trust review'):2+Number([pa,da,spam].includes(null));
+const group=qualifies(quality)?Number(quality==='Trust review'):2+Number([da,spam].includes(null));
 return {row,group,pa:pa??-1,da:da??-1,spam:spam??101};
 }).sort((a,b)=>a.group-b.group||b.pa-a.pa||b.da-a.da||a.spam-b.spam).map(({row})=>row);
 }

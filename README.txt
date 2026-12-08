@@ -9,7 +9,7 @@ DA, PA and Spam Score workflow
 1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings. For a state-specific search, select USA and choose a state. You can search for UAE to find United Arab Emirates.
 2. Select a Submission type to target one of the 19 supported methods. Business Listing is the default and finds directories with a company submission route.
 3. Open SEO analysis or Qualified listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
-4. Qualified listings and Excel exports require DA 30+, PA 25+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. Use Needs scores or Rejected to review other links.
+4. Qualified listings and Excel exports require DA 20+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. PA is optional and remains visible where available. Use Needs scores or Rejected to review other links.
 5. Review the submission route, the free option and eligibility. Record those checks with Confirm free & eligible. This confirmation is saved in the browser.
 6. Open Paid under $5 to see publisher-reviewed paid options below US$5 per charge. Each row shows its billing period and pricing source.
 7. Click Export new listings to Excel to download new listings from the current search. Sheet1 and Authority metrics include every new listing, with review status, provider and PA scope available in Authority metrics.
