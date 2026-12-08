@@ -154,5 +154,31 @@
         "spam": 11
       }
     ]
+  },
+  {
+    "provider": "DAPA Checker (reported Moz metrics)",
+    "source": "https://padacheckers.com/",
+    "retrieved": "2026-12-08",
+    "scope": "Homepage",
+    "results": [
+      {
+        "url": "https://www.scribd.com/",
+        "da": 94,
+        "pa": 81,
+        "spam": 22
+      },
+      {
+        "url": "https://medium.com/",
+        "da": 95,
+        "pa": 85,
+        "spam": 1
+      },
+      {
+        "url": "https://substack.com/",
+        "da": 92,
+        "pa": 80,
+        "spam": 1
+      }
+    ]
   }
 ]

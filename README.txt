@@ -1,12 +1,12 @@
 Double-click Start.command on macOS, or run bash Start.command from Terminal. The launcher installs missing Python dependencies and opens the local page when the server is ready. Leave the Terminal window open while using ListingFinder.
 
-Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Reviewed international options are labeled Global, including when a country is selected. They remain Pending until independent metrics and confirmation are imported.
+Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Select Global to include worldwide business directories. PDF and Article Submission also show reviewed worldwide publishing platforms. They remain Pending until independent metrics and confirmation are imported.
 
 Search automatically scores accessible submission pages. Use Refresh quality scores to retry. No API token is required. Site quality, page readiness, and risk indicators are local heuristics. DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or add a CSV or TXT list. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
 
 DA, PA and Spam Score workflow
 
-1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings.
+1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings. For a state-specific search, select USA and choose a state. You can search for UAE to find United Arab Emirates.
 2. Select a Submission type to target one of the 19 supported methods. Business Listing is the default and finds directories with a company submission route.
 3. Open SEO analysis or Qualified listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
 4. Qualified listings and Excel exports require DA 30+, PA 25+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. Use Needs scores or Rejected to review other links.

@@ -12,7 +12,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 .location-menu label{display:flex;align-items:center;gap:8px;margin:0;padding:5px 0;cursor:pointer}
 .location-menu label[hidden],.location-menu p[hidden]{display:none}
 #pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
-#country-list{max-height:230px;overflow:auto}
+#us-state-field{margin:8px 0}#us-state{width:100%}#country-list{max-height:230px;overflow:auto}
 @media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav aria-label="Listing views">
 <button type="button" data-view="all" onclick="view('all',true)">Free listings</button>
 <button type="button" data-view="paid" onclick="view('paid',true)">Paid under $5</button>
@@ -28,12 +28,14 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
-<input type="search" id="country-search" aria-label="Search countries" placeholder="Search countries">
+<input type="search" id="country-search" aria-label="Search countries" placeholder="Search countries (e.g. Qatar or UAE)">
 <div id="pinned-locations">
 <label><input type="checkbox" value="India">India</label>
-<label><input type="checkbox" value="USA" checked>USA</label>
-<label><input type="checkbox" value="Global" checked>Global</label>
+<label><input type="checkbox" value="USA">USA</label>
+<label><input type="checkbox" value="Global">Global</label>
 </div>
+<label id="us-state-field" hidden>U.S. state
+<select id="us-state"><option value="">All U.S. states</option></select></label>
 <div id="country-list"></div>
 <p id="country-status" role="status" hidden></p>
 </div>
@@ -179,7 +181,7 @@ status.hidden=mode!=='all';
 }
 async function run(){
 const regions=selectedLocations();
-if(!regions.length){$('status').textContent='Select a location';return}
+if(!regions.length){$('status').textContent='Select a country, U.S. state, or Global.';$('locations').open=true;return}
 if(!$('url').value.trim()){$('status').textContent='Enter a website URL.';return}
 $('go').disabled=true;
 if($('exclude').value!==[...existingSites].join('\n')){
@@ -416,15 +418,21 @@ await saveExisting(await file.text());
 finally{event.target.value=''}
 }
 function selectedLocations(){
-return [...document.querySelectorAll('#locations input[type=checkbox]:checked')].map(input=>input.value);
+const state=$('us-state').value;
+return [...document.querySelectorAll('#locations input[type=checkbox]:checked')]
+.map(input=>input.value==='USA'&&state?state+', USA':input.value);
 }
 function updateLocationSelection(){
 const selected=selectedLocations();
-$('location-selection').textContent=selected.length<=3?selected.join(', '):selected.length+' selected';
+const hasUSA=selected.some(location=>location==='USA'||location.endsWith(', USA'));
+$('us-state-field').hidden=!hasUSA;
+$('us-state').disabled=!hasUSA;
+$('location-selection').textContent=!selected.length?'Select locations':selected.length<=3?selected.join(' · '):selected.length+' selected';
 }
 function filterCountries(){
 const normalize=text=>text.normalize('NFD').replace(/\p{Diacritic}/gu,'').trim().toLowerCase();
-const query=normalize($('country-search').value);
+const search=normalize($('country-search').value);
+const query=search==='uae'?'united arab emirates':search;
 let visible=0;
 for(const label of $('country-list').children){
 label.hidden=!normalize(label.textContent).includes(query);
@@ -437,7 +445,7 @@ $('country-status').hidden=visible>0;
 async function loadCountries(){
 $('go').disabled=true;
 try{
-const [response,typesResponse]=await Promise.all([fetch('/locations'),fetch('/submission-types')]);
+const [response,typesResponse,statesResponse]=await Promise.all([fetch('/locations'),fetch('/submission-types'),fetch('/us-states')]);
 if(typesResponse.ok){
 for(const type of await typesResponse.json()){
 if(type==='Business Listing')continue;
@@ -446,6 +454,8 @@ const option=document.createElement('option');option.value=type;option.textConte
 }
 if(!response.ok)throw Error('Could not load countries.');
 useBrowserHistory=response.headers.get('X-ListingFinder-Browser-History')==='1';
+if(!statesResponse.ok)throw Error('Could not load U.S. states.');
+for(const state of await statesResponse.json())$('us-state').add(new Option(state,state));
 const countries=await response.json();
 const pinned=new Set([...$('pinned-locations').querySelectorAll('input')].map(input=>input.value));
 for(const country of countries){
@@ -454,7 +464,6 @@ const label=document.createElement('label');
 const input=document.createElement('input');
 input.type='checkbox';
 input.value=country;
-input.checked=country==='Canada';
 label.append(input,country);
 $('country-list').append(label);
 }

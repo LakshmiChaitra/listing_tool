@@ -25,6 +25,7 @@ SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encodin
 BUSINESS_LISTING = 'Business Listing'
 LOCAL_CITATION = 'Local Citation Submission'
 BUSINESS_TYPES = {BUSINESS_LISTING, LOCAL_CITATION}
+PUBLISHING_TYPES = {'Article Submission', 'PDF Submission'}
 MAP_PROVIDERS = {'google', 'bing'}
 
 
@@ -40,7 +41,11 @@ def reviewed_rows(category, website, regions, excluded, submission_type='', *, p
         if paid and not (price['currency'] == 'USD' and 0 < price['cents'] < 500):
             continue
         region = record.get('region', 'Global')
-        if (region != 'Global' and region not in regions) or (submission_type and record['type'] != submission_type):
+        if region == 'USA' and record.get('state_sections'):
+            region = next((selected for selected in regions if selected.endswith(', USA')), region)
+        if submission_type and record['type'] != submission_type:
+            continue
+        if region not in regions and not (region == 'Global' and submission_type in PUBLISHING_TYPES):
             continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
@@ -49,7 +54,7 @@ def reviewed_rows(category, website, regions, excluded, submission_type='', *, p
         ):
             continue
         row = {
-            'Website': key, 'Submission URL': record['submit'], 'Category': category,
+            'Website': key, 'Submission URL': record['submit'], 'Category': category or 'General Business',
             'Search region': region, 'Submission Type': record['type'],
             'Evidence URL': record['source'],
             'Status': 'Publisher review; live availability and eligibility pending',
@@ -97,8 +102,21 @@ ACTION_PATH = re.compile(
 INFO_PATH = re.compile(r'(?:^|/)(?:blog|news|articles?|help|support|guides?|reviews?|about|faq)(?:[/._-]|$)', re.I)
 REGIONAL_MARKETS = {
     'USA': r'united states|usa|u\.s\.(?:a\.)?', 'United Kingdom': r'united kingdom|great britain|uk',
+    'United Arab Emirates': r'united arab emirates|uae|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain',
+    'Qatar': r'qatar|doha',
     'Global': r'worldwide|across the world|global (?:business|supplier) directory|international (?:business|supplier) directory',
 }
+
+
+def matches_market(region, page, url, context):
+    if region.endswith(', USA'):
+        state = region.removesuffix(', USA')
+        market = re.escape(state)
+        headings = ' '.join(tag.get_text(' ', strip=True) for tag in page.select('title, h1, h2'))
+        context = headings + ' ' + (urlsplit(url).hostname or '').replace('-', ' ')
+    else:
+        market = REGIONAL_MARKETS.get(region, re.escape(region))
+    return bool(re.search(r'(?<!\w)(?:' + market + r')(?!\w)', context, re.I))
 
 
 def business_routes(page, url):
@@ -162,8 +180,7 @@ def verify_business(url, region, category, submission_type):
         context = details + ' ' + body
         if not free or PAID.search(details) or NO_FREE_LISTING.search(context):
             continue
-        market = REGIONAL_MARKETS.get(region, re.escape(region))
-        if not re.search(r'(?<!\w)(?:' + market + r')(?!\w)', context, re.I):
+        if not matches_market(region, page, actual, context) and not matches_market(region, target, actual, context):
             continue
         if category in CATS and not any(re.search(r'\b' + re.escape(word) + r's?\b', context, re.I)
                                         for word in CATS[category]):

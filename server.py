@@ -34,7 +34,8 @@ public_search_pool = ThreadPoolExecutor(max_workers=8)
 public_page_pool = ThreadPoolExecutor(max_workers=10)
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
-LOCATIONS = {*COUNTRIES, 'Global'}
+US_STATES = json.loads((BASE / 'us_states.json').read_text(encoding='utf-8'))
+LOCATIONS = {*COUNTRIES, 'Global', *(f'{state}, USA' for state in US_STATES)}
 
 
 def listing_key(url):
@@ -137,6 +138,11 @@ def locations():
     return response
 
 
+@app.get('/us-states')
+def us_states():
+    return jsonify(US_STATES)
+
+
 @app.get('/submission-types')
 def submission_types():
     return jsonify(list(SUBMISSION_TYPES))
@@ -204,6 +210,8 @@ def search():
         ):
             raise ValueError('Select at least one valid location.')
         regions = list(dict.fromkeys(regions))
+        if any(region.endswith(', USA') for region in regions):
+            regions = [region for region in regions if region != 'USA']
         if PUBLIC and len(regions) > 6:
             raise ValueError('Choose up to six locations per search.')
         industry = data.get('industry', 'Auto')
@@ -216,9 +224,6 @@ def search():
         submission_type = submission_type or BUSINESS_LISTING
         site = host_key(url)
         preview_only = request.endpoint == 'search_preview'
-        if preview_only and industry == 'Auto' and site != 'grammarworkout.com':
-            return jsonify(rows=[], paid_rows=[])
-
         body, final, notice = '', url, ''
         if industry == 'Auto':
             if site == 'grammarworkout.com':
@@ -241,8 +246,9 @@ def search():
         excluded = {domain(url), domain(final)}
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
         excluded.update(website_domains(data.get('existing_sites', [])))
-        reviewed_options = reviewed_rows(industry, domain(url), regions, excluded, submission_type)
-        paid_rows = reviewed_rows(industry, domain(url), regions, excluded, submission_type, paid=True)
+        catalog_industry = None if preview_only and selected_industry == 'Auto' and not body else industry
+        reviewed_options = reviewed_rows(catalog_industry, domain(url), regions, excluded, submission_type)
+        paid_rows = reviewed_rows(catalog_industry, domain(url), regions, excluded, submission_type, paid=True)
         if paid_rows:
             attach(paid_rows, include_saved=not PUBLIC)
         if preview_only:
@@ -252,7 +258,10 @@ def search():
         niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
         for region in regions:
             if submission_type in BUSINESS_TYPES:
-                market = {'USA': 'United States', 'Global': 'worldwide'}.get(region, region)
+                market = {'USA': 'United States', 'United Arab Emirates': 'UAE',
+                          'Global': 'worldwide'}.get(region, region)
+                if region.endswith(', USA'):
+                    market = '"' + region.removesuffix(', USA') + '" United States'
                 directory = 'local business directory' if submission_type == LOCAL_CITATION else 'business directory'
                 queries = [f'{niche} {directory} "{action}" {market}'
                            for action in ('add your business', 'free business listing')]
@@ -290,9 +299,7 @@ def search():
             if row and row['Website'] not in excluded:
                 rows.setdefault(listing_key(row['Submission URL']), row)
         if not BROWSER_HISTORY:
-            version = {BUSINESS_LISTING: 'business-routes-v2', LOCAL_CITATION: 'business-routes-v1'}.get(
-                submission_type, 'guidelines')
-            remember_discovery(site, f'{version}:{selected_industry}:{submission_type}', regions, rows, excluded)
+            remember_discovery(site, f'locations-v2:{selected_industry}:{submission_type}', regions, rows, excluded)
         discovered_count = len(rows)
         for row in reviewed_options:
             if submission_type in BUSINESS_TYPES:

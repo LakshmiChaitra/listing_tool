@@ -255,5 +255,141 @@
       "cents": 499,
       "billing": "Renews annually"
     }
+  },
+  {
+    "id": "scribd-pdf",
+    "url": "https://www.scribd.com/",
+    "submit": "https://www.scribd.com/upload-document",
+    "source": "https://www.scribd.com/upload-document",
+    "evidence": "Scribd provides a free PDF upload and lets authors publish documents publicly.",
+    "checked": "2026-12-08",
+    "requirements": "Upload only documents you created or are authorised to share. Set the document to public.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "PDF Submission"
+  },
+  {
+    "id": "calameo-pdf",
+    "url": "https://www.calameo.com/",
+    "submit": "https://www.calameo.com/",
+    "source": "https://support.calameo.com/hc/en-us/articles/205481308-How-do-I-publish-a-document",
+    "evidence": "Calaméo Basic includes free document publishing as an online publication.",
+    "checked": "2026-12-08",
+    "requirements": "Create a Basic account, choose Publish, upload a PDF you have rights to share, and select public visibility.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "PDF Submission"
+  },
+  {
+    "id": "medium-article",
+    "url": "https://medium.com/",
+    "submit": "https://medium.com/new-story",
+    "source": "https://help.medium.com/hc/en-us/articles/225168768-Writing-and-publishing-your-first-story",
+    "evidence": "Medium members with a free account can write and publish public articles.",
+    "checked": "2026-12-08",
+    "requirements": "Sign in and publish an original article that meets Medium’s rules. Leave the paywall option off for public access.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Article Submission"
+  },
+  {
+    "id": "substack-article",
+    "url": "https://substack.com/",
+    "submit": "https://substack.com/signup",
+    "source": "https://support.substack.com/hc/en-us/articles/360037831771-How-do-I-publish-a-new-post-on-Substack",
+    "evidence": "Substack lets writers publish articles for free.",
+    "checked": "2026-12-08",
+    "requirements": "Sign up or sign in, select Create → Article, and choose Everyone for public access.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Article Submission"
+  },
+  {
+    "id": "qatar-online-directory",
+    "url": "https://www.qataronlinedirectory.com/",
+    "submit": "https://www.qataronlinedirectory.com/index.php/free-listing",
+    "source": "https://www.qataronlinedirectory.com/index.php/free-listing",
+    "evidence": "The publisher offers a free directory listing for companies registered in Doha.",
+    "checked": "2026-12-08",
+    "requirements": "Provide your registered telephone number and P.O. box.",
+    "all_industries": true,
+    "region": "Qatar",
+    "type": "Business Listing"
+  },
+  {
+    "id": "red-rock-qatar",
+    "url": "https://www.theredrockdirectory.com/",
+    "submit": "https://www.theredrockdirectory.com/directory/list-your-business/",
+    "source": "https://www.theredrockdirectory.com/directory/list-your-business/",
+    "evidence": "Red Rock offers a free company entry in its Qatar B2B directory.",
+    "checked": "2026-12-08",
+    "requirements": "You must be authorised to submit the company and provide its Qatar business details.",
+    "all_industries": true,
+    "region": "Qatar",
+    "type": "Business Listing"
+  },
+  {
+    "id": "invest-emirates",
+    "url": "https://invest-emirates.ae/",
+    "submit": "https://invest-emirates.ae/add-your-company",
+    "source": "https://invest-emirates.ae/add-your-company",
+    "evidence": "Invest Emirates allows companies to add a free entry in its UAE directory.",
+    "checked": "2026-12-08",
+    "requirements": "Create an account and supply the requested UAE company information.",
+    "all_industries": true,
+    "region": "United Arab Emirates",
+    "type": "Business Listing"
+  },
+  {
+    "id": "gulf-online",
+    "url": "https://gulfonline.ae/",
+    "submit": "https://gulfonline.ae/submit-listing/",
+    "source": "https://gulfonline.ae/",
+    "evidence": "GulfOnline offers a free business listing for UAE businesses.",
+    "checked": "2026-12-08",
+    "requirements": "Sign in to open the submission form and enter your business details.",
+    "all_industries": true,
+    "region": "United Arab Emirates",
+    "type": "Business Listing"
+  },
+  {
+    "id": "butte-biz",
+    "url": "https://buttebiz.com/",
+    "submit": "https://buttebiz.com/add-business",
+    "source": "https://buttebiz.com/add-business",
+    "evidence": "Butte Biz offers a free listing in its local directory.",
+    "checked": "2026-12-08",
+    "requirements": "Only businesses with a physical address in Butte County, California are eligible. Select the free plan.",
+    "all_industries": true,
+    "region": "California, USA",
+    "type": "Business Listing"
+  },
+  {
+    "id": "california-contractor",
+    "url": "https://www.californiacontractor.org/",
+    "submit": "https://www.californiacontractor.org/add-listing/",
+    "source": "https://www.californiacontractor.org/add-listing/",
+    "evidence": "California Contractors offers a free basic profile for service businesses.",
+    "checked": "2026-12-08",
+    "requirements": "For California service businesses. A valid contractor licence is required for the verified contractor badge.",
+    "region": "California, USA",
+    "type": "Business Listing",
+    "industries": [
+      "General Business",
+      "Real Estate"
+    ]
+  },
+  {
+    "id": "bizhwy",
+    "url": "https://www.bizhwy.com/",
+    "submit": "https://www.bizhwy.com/addlisting.php",
+    "source": "https://www.bizhwy.com/",
+    "evidence": "BizHwy offers free submissions with state-specific business directory sections.",
+    "checked": "2026-12-08",
+    "requirements": "Enter the business name and category, then select the actual state where the business is located.",
+    "all_industries": true,
+    "region": "USA",
+    "state_sections": true,
+    "type": "Business Listing"
   }
 ]

@@ -25,8 +25,7 @@ const browserHistory = (() => {
     function searchKey({url, industry, regions, exclude, existing_sites, submission_type}) {
         const address = new URL(url.includes('://') ? url : 'https://' + url);
         const type = submission_type || 'Business Listing';
-        const version = {'Business Listing': 'v4', 'Local Citation Submission': 'v3'}[type] || 'v2';
-        return `listingfinder:search:${version}:` + JSON.stringify([
+        return 'listingfinder:search:locations-v2:' + JSON.stringify([
             address.hostname.replace(/^www\./, ''), industry, [...regions].sort(),
             existing_sites?.join('\n') || exclude.trim(), type,
         ]);
