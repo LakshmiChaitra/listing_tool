@@ -245,6 +245,10 @@ def preview_rows(rows):
     ]
 
 
+def check_candidate(candidate):
+    return candidate, verify(candidate)
+
+
 @app.post('/search-preview', endpoint='search_preview')
 @app.post('/search')
 def search():
@@ -332,14 +336,21 @@ def search():
         if PUBLIC:
             # Bound work on the shared deployment while letting winners finish verification.
             deferred = max(0, len(candidates) - 24)
-            found, unchecked = public_results(public_page_pool, verify, candidates[:24], timeout=18)
+            found, unchecked = public_results(public_page_pool, check_candidate, candidates[:24], timeout=18)
         else:
             with ThreadPoolExecutor(max_workers=8) as pool:
-                found = list(pool.map(verify, candidates))
+                found = list(pool.map(check_candidate, candidates))
         rows = {}
-        for row in found:
-            if row and row['Website'] not in excluded:
+        checked_pages = []
+        for (link, region, _, _), row in found:
+            if not row:
+                outcome = 'Free submission unconfirmed'
+            elif row['Website'] in excluded:
+                outcome = 'Excluded domain'
+            else:
+                outcome = 'Free submission found'
                 rows.setdefault(listing_key(row['Submission URL']), row)
+            checked_pages.append({'Page URL': link, 'Search region': region, 'Outcome': outcome})
         if not BROWSER_HISTORY:
             remember_discovery(site, f'locations-v2:{selected_industry}:{submission_type}', regions, rows, excluded)
         discovered_count = len(rows)
@@ -354,7 +365,7 @@ def search():
         else:
             results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
         return jsonify(category=industry, rows=preview_rows(results), paid_rows=paid_rows,
-                       checked=len(found), unchecked=unchecked, deferred=deferred,
+                       checked=len(checked_pages), checked_pages=checked_pages, unchecked=unchecked, deferred=deferred,
                        duplicates=len(duplicates), failed_queries=failures,
                        total_queries=len(tasks), reviewed=reviewed, notice=notice,
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)

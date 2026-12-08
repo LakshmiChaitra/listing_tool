@@ -15,6 +15,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #us-state-field{margin:8px 0}#us-state{width:100%}#country-list{max-height:230px;overflow:auto}
 @media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav aria-label="Listing views">
 <button type="button" data-view="all" onclick="view('all',true)">Free listings</button>
+<button type="button" data-view="checked" onclick="view('checked',true)">Checked pages</button>
 <button type="button" data-view="paid" onclick="view('paid',true)">Paid under $5</button>
 <button type="button" data-view="qualified" onclick="view('qualified',true)">Qualified listings</button>
 <button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
@@ -47,7 +48,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" onclick="saveExisting()">Save existing sites</button>
 <label>Add sites from a CSV or TXT file <input type="file" id="existing-file" accept=".csv,.txt,text/csv,text/plain"></label>
 <p id="existing-status" role="status"></p>
-</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Search pages checked<b id="checked">—</b></div><div class="card">Free listings found<b id="free-count">—</b></div><div class="card">Meet SEO cutoffs<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results">
+</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Search pages checked<b id="checked">—</b><button id="checked-link" type="button" onclick="view('checked',true)" hidden>View checked pages</button></div><div class="card">Free listings found<b id="free-count">—</b></div><div class="card">Meet SEO cutoffs<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results">
 <h2 id="heading">Free listings</h2><p id="guide"></p><p id="quality-status" role="status" hidden></p>
 <button id="copy-links" type="button" onclick="copySubmissionUrls()" hidden>Copy all submission URLs</button>
 <button id="export" onclick="download()">Export new listings to Excel</button>
@@ -58,12 +59,13 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <details id="quality-analysis"><summary>Free automatic quality analysis</summary>
 <p>Site quality, page readiness, and risk indicators come from checks on accessible pages. DA, PA, and Spam Score come from the sources shown with each score.</p>
 <button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p>
-</details></section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
+</details></section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set();
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
 const views={
 all:['Free listings','Free submission options for your website, industry, and selected locations.'],
+checked:['Checked pages','Every search page checked in this run, including pages where a free submission could not be confirmed.'],
 paid:['Paid under $5','Publisher-listed prices below US$5 per charge, before any taxes. Check the billing period and current price before paying.'],
 qualified:['Qualified listings','Submission links that meet your SEO score requirements.'],
 new:['New for Excel','Qualified listings that have yet to be exported from this browser.'],
@@ -79,6 +81,7 @@ if(button.dataset.view===name)button.setAttribute('aria-current','true');else bu
 }
 }
 function view(name,jump=false){
+if(mode!==name)$('copy-status').textContent='';
 mode=name;
 highlightView(name);
 $('heading').textContent=views[name][0];
@@ -113,6 +116,7 @@ if(quality==='Below minimum'||quality==='Avoid')rejected.push(row);
 }
 const visible={
 all:candidates,
+checked:checkedPages,
 paid:rankedListings(paidRows),
 qualified:eligible,
 new:eligible.filter(row=>!row.downloaded),
@@ -128,6 +132,7 @@ message='Enter a website and click Find listings to use this view.';
 }else if(!visible.length){
 message={
 all:'No matching free submission pages found. Try another location or industry.',
+checked:'No search pages finished checking in this run.',
 paid:'No matching paid listings with a published price under US$5 were found.',
 qualified:'No listings meet the SEO score requirements. Open Free listings to see every free submission link found.',
 new:eligible.length?'The qualified listings in this search were already exported.':'No listings qualify for Excel in this search.',
@@ -140,12 +145,14 @@ metrics:'No listing scores to show.',
 }
 state.hidden=!message;
 state.textContent=message;
-$('copy-links').hidden=mode!=='all'||!candidates.length;
-$('copy-status').hidden=mode!=='all'||!$('copy-status').textContent;
-$('export').hidden=mode==='paid';
-$('exportstatus').hidden=mode==='paid';
-$('free-thresholds').hidden=mode==='paid';
-$('quality-analysis').hidden=mode==='paid';
+const checkedView=mode==='checked';
+const showCopy=(mode==='all'||checkedView)&&visible.length>0;
+$('checked-link').hidden=!searched;
+$('copy-links').hidden=!showCopy;
+$('copy-links').textContent=checkedView?'Copy checked page URLs':'Copy all submission URLs';
+$('copy-status').hidden=!showCopy||!$('copy-status').textContent;
+const showFreeTools=mode!=='paid'&&!checkedView;
+for(const id of ['export','exportstatus','free-thresholds','quality-analysis'])$(id).hidden=!showFreeTools;
 $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
 if(searched||rows.length){
 $('free-count').textContent=candidates.length;
@@ -153,9 +160,9 @@ $('count').textContent=eligible.length;
 }
 t.replaceChildren();
 t.hidden=!visible.length;
-$('sort-order').hidden=t.hidden||mode==='paid';
+$('sort-order').hidden=t.hidden||!showFreeTools;
 if(t.hidden)return;
-let cols=mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+let cols=checkedView?['Page URL','Search region','Outcome']:mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'||k==='Page URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Review status'){
 c.textContent=reviewStatus(r);
 if(eligible.includes(r)&&r['Metric provider']&&r['Metric date']&&(!r['Free confirmed']||!r['Eligibility confirmed'])){
@@ -172,15 +179,17 @@ c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
 }else c.textContent=r[k]??'N/A'})})}async function copySubmissionUrls(){
-const urls=[...new Set(rankedListings().map(row=>row['Submission URL']))];
+const checkedView=mode==='checked';
+const links=checkedView?checkedPages.map(row=>row['Page URL']):rankedListings().map(row=>row['Submission URL']);
+const urls=[...new Set(links)];
 const status=$('copy-status');
 try{
 await navigator.clipboard.writeText(urls.join('\n'));
-status.textContent='Copied '+urls.length+' submission '+(urls.length===1?'URL.':'URLs.');
+status.textContent='Copied '+urls.length+(checkedView?' checked page ':' submission ')+(urls.length===1?'URL.':'URLs.');
 }catch{
 status.textContent='Clipboard unavailable. Select a URL in the results table to copy it.';
 }
-status.hidden=mode!=='all';
+status.hidden=mode!=='all'&&mode!=='checked';
 }
 async function run(){
 const regions=selectedLocations();
@@ -192,6 +201,7 @@ if(!await saveExisting()){$('go').disabled=false;return}
 }
 rows=[];
 paidRows=[];
+checkedPages=[];
 searched=false;
 for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—';
 $('metricstatus').textContent='';
@@ -212,7 +222,7 @@ rows=browserHistory.mergeSearch(key,[]);
 if(rows.length)$('status').textContent='Showing saved listings while checking for new ones…';
 }catch{/* A live search can still run when browser storage is unavailable. */}
 }
-view(mode==='paid'?'paid':'all');
+view(['paid','checked'].includes(mode)?mode:'all');
 const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(criteria),signal:controller.signal};
 if(useBrowserHistory){
 fetch('/search-preview',options)
@@ -239,6 +249,7 @@ if(!response.ok||!result)throw Error(result?.error||'Live search is temporarily 
 const messages=['Industry: '+result.category,result.notice];
 rows=result.rows;
 paidRows=result.paid_rows??[];
+checkedPages=result.checked_pages??[];
 useBrowserHistory=result.browser_history;
 if(useBrowserHistory){
 try{
