@@ -25,7 +25,8 @@ SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encodin
 BUSINESS_LISTING = 'Business Listing'
 LOCAL_CITATION = 'Local Citation Submission'
 BUSINESS_TYPES = {BUSINESS_LISTING, LOCAL_CITATION}
-PUBLISHING_TYPES = {'Article Submission', 'PDF Submission'}
+LOCAL_SUBMISSION_TYPES = BUSINESS_TYPES | {'Classified Submission'}
+GLOBAL_SUBMISSION_TYPES = set(SUBMISSION_TYPES) - LOCAL_SUBMISSION_TYPES
 MAP_PROVIDERS = {'google', 'bing'}
 
 
@@ -45,7 +46,7 @@ def reviewed_rows(category, website, regions, excluded, submission_type='', *, p
             region = next((selected for selected in regions if selected.endswith(', USA')), region)
         if submission_type and record['type'] != submission_type:
             continue
-        if region not in regions and not (region == 'Global' and submission_type in PUBLISHING_TYPES):
+        if region not in regions and not (region == 'Global' and record['type'] in GLOBAL_SUBMISSION_TYPES):
             continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
@@ -68,8 +69,6 @@ def reviewed_rows(category, website, regions, excluded, submission_type='', *, p
             row['Free evidence'] = evidence
         rows.append(row)
     return rows
-FREE=re.compile(r'\b(?:free (?:basic |business |directory |standard )?(?:listing|submission|profile)|(?:list|add|submit|register|claim) (?:your |a )?(?:business|website|site|product|tool|listing|company) (?:for free|free)|no (?:listing |submission )?fee|free to (?:list|submit))\b',re.I)
-ACTION=re.compile(r'add|submit|list your|claim|register|sign up|join',re.I)
 PAID = re.compile(
     r'(?:listing|submission|membership) (?:fee|cost) (?:of |is )?(?:\$|QAR|AED)\s*(?:[1-9]\d*|0\.\d*[1-9])'
     r'|paid listings only|paid membership required|subscription required', re.I
@@ -79,12 +78,6 @@ NO_FREE_LISTING = re.compile(
     r'|only paid (?:business )?listings?|(?:payment|paid plan) required (?:to list|to publish)'
     r'|(?:لا يوجد|لا يتوفر|لا نوفر)\s+(?:أي\s+)?(?:إدراج|إضافة|تسجيل)\s+مجاني)\b', re.I
 )
-EDUCATION_FREE = re.compile(
-    r'\b(?:free (?:resource|app) submissions?|(?:submit|add|contribute) (?:your |a |an )?'
-    r'(?:learning resources?|educational resources?|teaching materials?|(?:language learning )?app) (?:for free|at no cost))\b',
-    re.I,
-)
-
 BUSINESS_ACTION = re.compile(
     r'\b(?:(?:add|list|claim|register|submit|create) (?:your |a |an |my |new |this |the )?'
     r'(?:business|company|supplier)(?: (?:profile|listing))?'
@@ -210,42 +203,127 @@ def verify_business(url, region, category, submission_type):
     return None
 
 
+# Each type has its own submission vocabulary and minimum form requirements.
+SUBMISSION_OBJECTS = {
+    'Directory Submission': r'websites?|sites?|directory listings?',
+    'Article Submission': r'articles?',
+    'Blog Submission': r'blogs?|blog feeds?',
+    'Guest Posting': r'guest posts?|pitches?|article proposals?',
+    'Web 2.0 Submission': r'blogs?|websites?',
+    'Social Bookmarking': r'bookmarks?|links?',
+    'Classified Submission': r'classifieds?|classified ads?|ads?',
+    'Profile Creation': r'(?:public |company |business )?profiles?',
+    'Forum Submission': r'(?:forum )?(?:threads?|discussions?)',
+    'Q&A Submission': r'questions?|answers?',
+    'Blog Commenting': r'(?:blog )?comments?|repl(?:y|ies)',
+    'Press Release Submission': r'press releases?',
+    'PDF Submission': r'pdfs?|pdf documents?',
+    'PPT Submission': r'(?:powerpoint )?(?:presentations?|slides?)|pptx?',
+    'Image Submission': r'images?|photos?|pictures?',
+    'Wiki Submission': r'wiki pages?|wiki articles?|wiki edits?',
+    'Niche Directory Submission': r'resources?|apps?|products?|tools?|directory listings?',
+}
+UPLOAD_FORMATS = {
+    'PDF Submission': r'\bpdf\b',
+    'PPT Submission': r'\b(?:pptx?|powerpoint|application/vnd\.openxmlformats-officedocument\.presentationml\.presentation)\b',
+    'Image Submission': r'image/|\b(?:jpe?g|png|webp|gif)\b',
+}
+FREE_CONTENT = (
+    r'\b(?:free (?:basic |standard |public )?(?:{object}|submission|publishing|hosting|uploads?)'
+    r'|(?:{action}) (?:for free|at no cost)'
+    r'|(?:{object}) (?:is |are )?(?:free to (?:add|submit|upload|publish|post)|at no cost)'
+    r'|no (?:submission|upload|posting) fee)\b'
+)
+REQUIRED_PAYMENT = re.compile(
+    r'\b(?:only paid (?:submissions?|uploads?|posts?|publishing)'
+    r'|(?:payment|paid (?:plan|account|membership)) (?:is )?required (?:to (?:post|upload|submit|publish)|for (?:posting|uploads?|submissions?|publishing)))\b',
+    re.I,
+)
+ACTION_WORDS = r'(?:add|apply to contribute|ask|claim|contribute|create|edit|leave|list|pitch|post|publish|share|start|submit|suggest|upload)'
+TARGET_PREFIX = r'(?:(?:a|an|the|your|my|new|free|own) )*'
+
+
+def submission_routes(page, url, action):
+    for link in page.find_all('a', href=True):
+        label = link.get_text(' ', strip=True) + ' ' + link.get('aria-label', '')
+        if not action.search(label):
+            continue
+        try:
+            target = urljoin(url, link['href']).split('#', 1)[0]
+            parsed = urlsplit(target)
+        except ValueError:
+            continue
+        if target != url and parsed.scheme in ('http', 'https') and domain(target) == domain(url):
+            yield target
+
+
+def submission_form(page, action, kind, path):
+    for form in page.find_all('form'):
+        labels = [form.get_text(' ', strip=True)]
+        labels.extend(field.get(attr, '') for field in form.select('input, textarea, button')
+                      for attr in ('name', 'value', 'aria-label', 'placeholder', 'accept'))
+        if not action.search(' '.join(labels).replace('_', ' ').replace('-', ' ')) and not action.search(path):
+            continue
+        if kind in UPLOAD_FORMATS:
+            upload = form.find('input', type='file')
+            if upload and re.search(UPLOAD_FORMATS[kind], upload.get('accept') or ' '.join(labels), re.I):
+                return True
+        elif form.select_one('textarea, [contenteditable="true"], input[type="url"], input[name*="title"], input[name*="website"]'):
+            return True
+    return False
+
+
 def verify(item):
     from metrics import score
-    u, region, category, submission_type = item
-    if submission_type in BUSINESS_TYPES:
-        return verify_business(u, region, category, submission_type)
-    terms = SUBMISSION_TYPES.get(submission_type, '').split('|') if submission_type else ()
+
+    url, region, category, kind = item
+    if kind in BUSINESS_TYPES:
+        return verify_business(url, region, category, kind)
+    objects = SUBMISSION_OBJECTS.get(kind)
+    if not objects:
+        return None
+    action = rf'{ACTION_WORDS} {TARGET_PREFIX}(?:{objects})'
+    action_pattern = re.compile(rf'\b(?:{action})\b', re.I)
+    free_pattern = re.compile(FREE_CONTENT.format(object=objects, action=action), re.I)
     try:
-        s,final=fetch(u); links=[]
-        for a in s.find_all('a',href=True):
-            label=a.get_text(' ',strip=True); link=urljoin(final,a['href'])
-            if (ACTION.search(label) or any(term in label.lower() for term in terms)) and domain(link)==domain(final) and urlsplit(link).scheme in ('http','https'): links.append(link)
-        for candidate in dict.fromkeys([final]+links[:4]):
-            try:
-                p,actual=fetch(candidate) if candidate!=final else (s,final)
-                title=p.title.get_text(' ',strip=True) if p.title else domain(actual)
-                body=text(p)
-                lowered = body.lower()
-                if category in CATS and not any(re.search(r'\b' + re.escape(word) + r's?\b', lowered)
-                                                for word in CATS[category]):
-                    continue
-                if terms and not any(term in lowered for term in terms):
-                    continue
-                m=FREE_BUSINESS.search(body)
-                if not m and category == 'Education':
-                    m = EDUCATION_FREE.search(body)
-                if not m and terms:
-                    m = FREE.search(body)
-                route = re.search(r'add|submit|claim|register|listing|upload|contribut|write|post|signup|join|create',
-                                  urlsplit(actual).path, re.I)
-                action = p.find('form') or any(ACTION.search(a.get_text(' ',strip=True)) for a in p.find_all('a'))
-                if m and not PAID.search(body) and not NO_FREE_LISTING.search(body) and action and (route or terms):
-                    evidence=body[max(0,m.start()-55):m.end()+85]
-                    row = {'Website':domain(actual),'Submission URL':actual,'Category':category,'Search region':region,'Free evidence':evidence,'Status':'Free option indicated; eligibility and checkout not tested','Opportunity score':60+ (20 if category!='General Business' else 0)+ (10 if ACTION.search(urlsplit(actual).path) else 0),'DA':None,'PA':None,'Spam score':None}
-                    row['Submission Type'] = submission_type or ('Niche Directory Submission' if EDUCATION_FREE.search(evidence) else 'Business Listing')
-                    row.update(score(p, actual, row))
-                    return row
-            except Exception: continue
-    except Exception: pass
+        page, final = fetch(url)
+    except RequestException:
+        return None
+    routes = list(dict.fromkeys(submission_routes(page, final, action_pattern)))[:2]
+    body = text(page)
+    for candidate in (final, *routes):
+        try:
+            target, actual = (page, final) if candidate == final else fetch(candidate)
+        except RequestException:
+            continue
+        if domain(actual) != domain(final):
+            continue
+        path = re.sub(r'[/_-]+', ' ', urlsplit(actual).path)
+        if not submission_form(target, action_pattern, kind, path):
+            continue
+        details = body if candidate == final else text(target)
+        context = details + ' ' + body
+        free = free_pattern.search(context)
+        # A public comment form is already evidence of a free posting route.
+        if (not free and kind != 'Blog Commenting') or any(
+            pattern.search(context) for pattern in (PAID, NO_FREE_LISTING, REQUIRED_PAYMENT)
+        ):
+            continue
+        if kind in LOCAL_SUBMISSION_TYPES and region != 'Global' and not matches_market(region, page, actual, context):
+            continue
+        broad = re.search(r'\b(?:any (?:subject|topic|industry)|all (?:subjects|topics|industries))\b', context, re.I)
+        if category in CATS and not broad and not any(
+            re.search(r'\b' + re.escape(word) + r's?\b', context, re.I) for word in CATS[category]
+        ):
+            continue
+        row = {
+            'Website': domain(actual), 'Submission URL': actual, 'Category': category,
+            'Search region': region, 'Submission Type': kind,
+            'Free evidence': free.group() if free else 'Public comment form available',
+            'Evidence URL': actual if not free or free.start() < len(details) else final,
+            'Status': 'Submission form found; publisher eligibility applies',
+            'DA': None, 'PA': None, 'Spam score': None,
+        }
+        row.update(score(target, actual, row))
+        return row
     return None

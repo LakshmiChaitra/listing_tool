@@ -17,7 +17,7 @@ from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
 from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, BUSINESS_TYPES, CATS, LOCAL_CITATION,
-                    SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify)
+                    GLOBAL_SUBMISSION_TYPES, SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
@@ -180,11 +180,8 @@ def public_results(pool, action, items, timeout):
 def search_query(task):
     query, region, category, submission_type = task
     try:
-        if submission_type in BUSINESS_TYPES:
-            # Searching every available DDGS backend could outlast the public request deadline.
-            hits = DDGS(timeout=4).text(query, max_results=8, backend='google,yahoo')
-        else:
-            hits = DDGS(timeout=5).text(query, max_results=8)
+        # Searching every available backend can outlast the public request deadline.
+        hits = DDGS(timeout=4).text(query, max_results=8, backend='google,yahoo')
     except Exception:
         return [], True
     return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
@@ -317,9 +314,16 @@ def search():
             if submission_type in BUSINESS_TYPES:
                 queries = business_queries(region, niche, submission_type)
             else:
+                market = '' if region == 'Global' else region.replace(', USA', ' United States')
+                topic = '' if niche == 'General Business' else niche
                 terms = SUBMISSION_TYPES[submission_type].split('|')
-                queries = [f'{niche} free "{term}" {region}' for term in terms[:2]]
+                queries = [' '.join(filter(None, (market, topic, terms[0], 'free'))),
+                           ' '.join(filter(None, (market, topic, terms[-1], terms[1])))]
             regional_tasks.append([(query, region, industry, submission_type) for query in queries])
+        if submission_type in GLOBAL_SUBMISSION_TYPES and 'Global' not in regions:
+            term = SUBMISSION_TYPES[submission_type].split('|')[0]
+            query = ' '.join(filter(None, ('' if niche == 'General Business' else niche, term, 'free')))
+            regional_tasks.append([(query, 'Global', industry, submission_type)])
         tasks = [task for group in zip_longest(*regional_tasks) for task in group if task is not None]
 
         timed_out = 0
