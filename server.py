@@ -20,7 +20,7 @@ from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGI
                     GLOBAL_SUBMISSION_TYPES, SUBMISSION_TYPES, UAE, UAE_CITY_REGIONS,
                     domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
-from metrics import enrich
+from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -116,7 +116,7 @@ def require_password():
 
 @app.before_request
 def reserve_public_network_slot():
-    if PUBLIC and request.endpoint in ('search', 'metrics'):
+    if PUBLIC and request.endpoint in ('search', 'backlink_type'):
         if not public_network_slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
         g.public_network_slot = True
@@ -251,7 +251,7 @@ def search_candidates(search_results, excluded, reviewed, business):
 
 def preview_rows(rows):
     return [
-        dict(row, listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
+        dict(listing_fields(row), listing_key=listing_key(row['Submission URL']), downloaded=downloaded,
              **{'Review status': classify(row)})
         for row, downloaded in zip(rows, download_status(rows))
     ]
@@ -392,11 +392,27 @@ def search():
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
-@app.post('/metrics')
-def metrics():
-    d=request.json
-    rows,message=enrich(d['rows'],d.get('token',''),d.get('limit',10))
-    return jsonify(rows=rows,message=message)
+@app.post('/backlink-type')
+def backlink_type():
+    data = request.get_json(silent=True)
+    keys = ('submission_url', 'published_url', 'website')
+    if not isinstance(data, dict) or any(
+        not isinstance(data.get(key), str) or not 0 < len(data[key].strip()) <= 2048 for key in keys
+    ):
+        return jsonify(error='Enter the public URL of the published listing.'), 400
+
+    urls = tuple(data[key].strip() for key in keys)
+    try:
+        if PUBLIC:
+            results, _ = public_results(public_page_pool, lambda urls: inspect_backlink(*urls), [urls], timeout=12)
+            kind, message = results[0] if results else (UNKNOWN, 'The published listing page took too long to inspect.')
+        else:
+            kind, message = inspect_backlink(*urls)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify({'Link type': kind, 'message': message})
+
+
 @app.post('/authority')
 def authority():
     if PUBLIC:
@@ -413,7 +429,7 @@ def report_status():
 
 
 def excel_report(allrows):
-    allrows = [{key: value for key, value in row.items()
+    allrows = [{key: value for key, value in listing_fields(row).items()
                 if key not in ('downloaded', 'previously_found', 'listing_key')}
                for row in allrows]
     allrows.sort(key=authority_sort_key)
@@ -430,8 +446,9 @@ def excel_report(allrows):
                 quality(r), r.get('Category'), 'Homepage PA' if r.get('PA scope') == 'Homepage' else '',
                 r.get('Trust review note'), r.get('Trust evidence URL')
             ] if value),
+            'Link type': r['Link type'],
         } for r in allrows]).to_excel(w,index=False,sheet_name='Sheet1')
-        pd.DataFrame([{'URL':r['Submission URL'],'Domain Authority (DA)':r.get('DA'),'Page Authority (PA)':r.get('PA'),'Spam Score (%)':r.get('Spam score')} for r in allrows]).to_excel(w,index=False,sheet_name='Sheet2')
+        pd.DataFrame([{'URL':r['Submission URL'],'Domain Authority (DA)':r.get('DA'),'Page Authority (PA)':r.get('PA'),'Spam Score (%)':r.get('Spam score'),'Link type':r['Link type']} for r in allrows]).to_excel(w,index=False,sheet_name='Sheet2')
         pd.DataFrame([{
             'URL': r['Submission URL'], 'Domain Authority (DA)': r.get('DA'),
             'Page Authority (PA)': r.get('PA'), 'PA scope': r.get('PA scope'), 'PA URL': r.get('PA URL'),
@@ -439,6 +456,7 @@ def excel_report(allrows):
             'Metric date': r.get('Metric date'), 'Metric source': r.get('Metric source'),
             'Review status': classify(r),
             'Submission Type': r.get('Submission Type'), 'SEO quality': quality(r),
+            'Link type': r['Link type'],
         } for r in allrows]).to_excel(w, index=False, sheet_name='Authority metrics')
         pd.DataFrame(rows).to_excel(w,index=False,sheet_name='Verification')
         pd.DataFrame([r for r in allrows if classify(r)=='Pending']).to_excel(w,index=False,sheet_name='Pending')

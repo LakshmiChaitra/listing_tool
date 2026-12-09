@@ -191,8 +191,6 @@ def has_listing_form(page):
 
 
 def verify_business(url, region, category):
-    from metrics import score
-
     if extract(url).domain in MAP_PROVIDERS:
         return None
     try:
@@ -240,7 +238,6 @@ def verify_business(url, region, category):
             'Status': 'Business submission route found; publisher eligibility applies',
             'DA': None, 'PA': None, 'Spam score': None,
         }
-        row.update(score(target, actual, row))
         return row
     return None
 
@@ -308,8 +305,6 @@ def submission_form(page, action, kind, path):
 
 
 def verify(item):
-    from metrics import score
-
     url, region, category, kind = item
     if kind == BUSINESS_LISTING:
         return verify_business(url, region, category)
@@ -358,6 +353,5 @@ def verify(item):
             'Status': 'Submission form found; publisher eligibility applies',
             'DA': None, 'PA': None, 'Spam score': None,
         }
-        row.update(score(target, actual, row))
         return row
     return None

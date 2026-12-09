@@ -1,5 +1,7 @@
 const browserHistory = (() => {
     const downloadsKey = 'listingfinder:downloads:v1';
+    const backlinksKey = 'listingfinder:backlinks:v1';
+    const retiredFields = ['Site quality', 'Page readiness', 'Risk indicators', 'Score date', 'Score evidence'];
     const metricsKey = 'listingfinder:metrics:v1';
     const existingSitesKey = 'listingfinder:existing-sites:v1';
     const reviewsKey = 'listingfinder:confirmed:v1';
@@ -53,6 +55,7 @@ const browserHistory = (() => {
         const results = [...merged.values()];
         const metrics = read(metricsKey, {});
         for (const row of results) {
+            for (const field of retiredFields) delete row[field];
             const values = metrics[row.listing_key];
             if (values && (values['Metric date'] ?? '') >= (row['Metric date'] ?? '')) {
                 Object.assign(row, values);
@@ -76,6 +79,21 @@ const browserHistory = (() => {
             }
         }
         write(metricsKey, values);
+    }
+
+    function backlinkKey(website, listing) {
+        const address = new URL(website.includes('://') ? website : 'https://' + website);
+        return JSON.stringify([address.hostname.replace(/^www\./, ''), listing]);
+    }
+
+    function backlink(website, listing) {
+        return read(backlinksKey, {})[backlinkKey(website, listing)];
+    }
+
+    function saveBacklink(website, listing, result) {
+        const checks = read(backlinksKey, {});
+        checks[backlinkKey(website, listing)] = result;
+        write(backlinksKey, checks);
     }
 
     async function prepareDownload(rows, getFile) {
@@ -109,7 +127,7 @@ const browserHistory = (() => {
     }
 
     return {
-        downloadsKey, searchKey, mergeSearch, saveSearch, saveMetrics, markStatus, prepareDownload, domainInputs,
+        downloadsKey, searchKey, mergeSearch, backlink, saveBacklink, saveSearch, saveMetrics, markStatus, prepareDownload, domainInputs,
         existingSitesKey, existingSites: () => read(existingSitesKey, []),
         saveExistingSites: domains => write(existingSitesKey, domains),
         reviews: () => read(reviewsKey, []), saveReviews: keys => write(reviewsKey, keys),

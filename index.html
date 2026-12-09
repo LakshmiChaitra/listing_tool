@@ -5,6 +5,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #results{scroll-margin-top:16px}
 #guide{max-width:70ch}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
+.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
 .review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
 #locations{flex:0 1 340px;min-width:min(100%,240px);border:1px solid #405474;border-radius:8px;background:#0e192b}
 #locations summary{cursor:pointer;padding:12px}#location-selection{font-size:12px}
@@ -61,11 +62,8 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <p id="sort-order" hidden>Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.</p>
 <p id="copy-status" role="status" hidden></p><p id="exportstatus" role="status"></p>
 <div class="scroll"><table id="table" hidden></table></div>
-<details id="quality-analysis"><summary>Free automatic quality analysis</summary>
-<p>Site quality, page readiness, and risk indicators come from checks on accessible pages. DA, PA, and Spam Score come from the sources shown with each score.</p>
-<button onclick="metrics()">Refresh quality scores</button><p id="metricstatus"></p>
-</details></section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
-let existingSites=new Set(),confirmedListings=new Set();
+</section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
+let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
 const views={
@@ -78,7 +76,7 @@ free:['Verified listings','Qualified listings whose free submission and eligibil
 pending:['Pending verification','Qualified listings that still need confirmation of free submission or eligibility.'],
 unscored:['Needs scores','Submission links awaiting Domain Authority or Spam Score.'],
 rejected:['Rejected','Submission links that failed an SEO score cutoff.'],
-metrics:['SEO analysis','SEO scores and page checks for listings in your search.'],
+metrics:['SEO analysis','DA, PA, Spam Score and SEO quality for listings in your search.'],
 };
 function highlightView(name){
 for(const button of document.querySelectorAll('nav [data-view]')){
@@ -157,7 +155,7 @@ $('copy-links').hidden=!showCopy;
 $('copy-links').textContent=checkedView?'Copy checked page URLs':'Copy all submission URLs';
 $('copy-status').hidden=!showCopy||!$('copy-status').textContent;
 const showFreeTools=mode!=='paid'&&!checkedView;
-for(const id of ['export','exportstatus','free-thresholds','quality-analysis'])$(id).hidden=!showFreeTools;
+for(const id of ['export','exportstatus','free-thresholds'])$(id).hidden=!showFreeTools;
 $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
 if(searched||rows.length){
 $('free-count').textContent=candidates.length;
@@ -167,7 +165,7 @@ t.replaceChildren();
 t.hidden=!visible.length;
 $('sort-order').hidden=t.hidden||!showFreeTools;
 if(t.hidden)return;
-let cols=checkedView?['Page URL','Search region','Outcome']:mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality','Site quality','Page readiness','Risk indicators']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status','Site quality','Page readiness','Risk indicators'];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'||k==='Page URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+let cols=checkedView?['Page URL','Search region','Outcome']:mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:mode==='metrics'?['Submission URL','DA','PA','Spam score','SEO quality']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status',...(mode==='all'?['Link type']:[])];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'||k==='Page URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Review status'){
 c.textContent=reviewStatus(r);
 if(eligible.includes(r)&&r['Metric provider']&&r['Metric date']&&(!r['Free confirmed']||!r['Eligibility confirmed'])){
@@ -179,7 +177,7 @@ button.addEventListener('click',()=>confirmListing(r));c.append(button);
 else if(k==='SEO quality'){c.textContent=seoQuality(r)}
 else if(k==='Excel status'){c.textContent=r.downloaded?'Already downloaded':eligible.includes(r)?'New for Excel':'Ineligible'}
 else if(k==='Price (USD)'){c.textContent='$'+r[k].toFixed(2)}
-else if((k==='Free evidence'||k==='Price evidence')&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(['Site quality','Page readiness','Risk indicators'].includes(k)){c.textContent=r[k]==null?'Unavailable':r[k]+' / 100';c.title=r['Score evidence']||'';c.style.color=r[k]==null?'#aabbd3':(k==='Risk indicators'?r[k]>30?'#fca5a5':'#6ee7cf':r[k]>=70?'#6ee7cf':'#facc15')}else if(['DA','PA','Spam score'].includes(k)){
+else if((k==='Free evidence'||k==='Price evidence')&&r['Evidence URL']){c.textContent=r[k]+' ';let source=document.createElement('a');source.href=r['Evidence URL'];source.textContent='Publisher source';source.target='_blank';source.rel='noopener noreferrer';c.append(source)}else if(k==='Link type'){renderBacklink(c,r)}else if(['DA','PA','Spam score'].includes(k)){
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
@@ -209,10 +207,11 @@ paidRows=[];
 checkedPages=[];
 searched=false;
 for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—';
-$('metricstatus').textContent='';
 const savedDomains=[...existingSites];
 const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:$('submission-type').value,
 regions,exclude:'',existing_sites:savedDomains};
+activeWebsite=criteria.url;
+linkChecks=new Map();
 $('exportstatus').textContent='';
 $('copy-status').textContent='';
 $('status').textContent='Searching and checking listing pages…';
@@ -284,20 +283,62 @@ clearTimeout(timer);
 $('go').disabled=false;
 }
 }
-async function metrics(){
-const current=rows;
-const status=$('metricstatus');
-if(!current.length){status.textContent='Find listings first.';return}
-status.textContent='Fetching scores…';
+function backlinkResult(row){
+const key=listingReviewKey(row);
+if(linkChecks.has(key))return linkChecks.get(key);
+try{return browserHistory.backlink(activeWebsite,key)}catch{return undefined}
+}
+function renderBacklink(cell,row){
+const website=activeWebsite;
+const listing=listingReviewKey(row);
+const result=backlinkResult(row);
+const value=document.createElement('span');
+value.textContent=result?.type??row['Link type']??'Unknown';
+const check=document.createElement('details');
+check.className='backlink-check';
+const summary=document.createElement('summary');
+summary.textContent='Check backlink';
+const form=document.createElement('form');
+const label=document.createElement('label');
+label.textContent='Published listing URL';
+const input=document.createElement('input');
+input.type='url';
+input.required=true;
+input.placeholder='https://…';
+input.value=result?.url??'';
+label.append(input);
+const button=document.createElement('button');
+button.type='submit';
+button.className='review-button';
+button.textContent='Check link';
+const status=document.createElement('p');
+status.setAttribute('role','status');
+status.textContent=result?.message??'Use the public page where your listing is published.';
+form.append(label,button,status);
+check.append(summary,form);
+cell.append(value,check);
+form.addEventListener('submit',async event=>{
+event.preventDefault();
+button.disabled=true;
+status.textContent='Checking the published page…';
+const url=input.value.trim();
 try{
-const response=await fetch('/metrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:current})});
-if(!response.ok)throw Error('Metrics request failed');
-const result=await response.json();
-if(current!==rows)return;
-rows=result.rows;
-status.textContent=result.message;
-render();
-}catch(error){if(current===rows)status.textContent=error.message}
+const response=await fetch('/backlink-type',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({submission_url:row['Submission URL'],published_url:url,website})});
+const check=await response.json();
+if(!response.ok)throw Error(check.error||'Could not check the backlink.');
+const saved={type:check['Link type'],url,message:check.message};
+try{browserHistory.saveBacklink(website,listing,saved)}catch{}
+if(website===activeWebsite){
+linkChecks.set(listing,saved);
+if(!cell.isConnected)render();
+}
+value.textContent=saved.type;
+status.textContent=saved.message;
+}catch(error){
+status.textContent=error.message;
+}finally{button.disabled=false}
+});
 }
 async function reportFile(listings){
 const response=await fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:listings})});
@@ -315,8 +356,11 @@ async function download(){
 const status=$('exportstatus');
 if(exportInProgress)return;
 if(!rows.length){status.textContent='Find listings before downloading a report.';return}
-const listings=eligibleRows().map(row=>confirmedListings.has(listingReviewKey(row))
-?{...row,'Free confirmed':true,'Eligibility confirmed':true}:row);
+const listings=eligibleRows().map(row=>{
+const listing={...row,'Link type':backlinkResult(row)?.type??row['Link type']??'Unknown'};
+return confirmedListings.has(listingReviewKey(row))
+?{...listing,'Free confirmed':true,'Eligibility confirmed':true}:listing;
+});
 if(!listings.length){status.textContent='No listings meet the DA and Spam Score requirements.';return}
 exportInProgress=true;
 $('export').disabled=true;

@@ -2,7 +2,7 @@ Double-click Start.command on macOS, or run bash Start.command from Terminal. Th
 
 Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Select Global to include worldwide business directories. PDF and Article Submission also show reviewed worldwide publishing platforms. They remain Pending until independent metrics and confirmation are imported.
 
-Search automatically scores accessible submission pages. Use Refresh quality scores to retry. No API token is required. Site quality, page readiness, and risk indicators are local heuristics. DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or add a CSV or TXT list. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
+DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or add a CSV or TXT list. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
 
 DA, PA and Spam Score workflow
 
@@ -13,6 +13,10 @@ DA, PA and Spam Score workflow
 5. Review the submission route, the free option and eligibility. Record those checks with Confirm free & eligible. This confirmation is saved in the browser.
 6. Open Paid under $5 to see publisher-reviewed paid options below US$5 per charge. Each row shows its billing period and pricing source.
 7. Click Export new listings to Excel to download new listings from the current search. Sheet1 and Authority metrics include every new listing, with review status, provider and PA scope available in Authority metrics.
+
+Link type
+
+Free listings displays Unknown until you check a published listing on the publisher’s website. Open Check backlink on the row, enter the published listing URL, and select Check link. The check looks for a direct link to the website you searched for. No Follow includes links marked sponsored or UGC and page-level nofollow directives. Inaccessible pages, missing links and conflicting attributes stay Unknown. The result is saved in this browser and included in Excel.
 
 Report history
 

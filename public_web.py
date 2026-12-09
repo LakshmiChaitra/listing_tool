@@ -26,6 +26,11 @@ def public_ip(host, port):
 
 
 def fetch_html(url):
+    data, final, _ = fetch_document(url)
+    return data, final
+
+
+def fetch_document(url, *, complete_html=False):
     try:
         for _ in range(5):
             page = urlsplit(url)
@@ -55,7 +60,12 @@ def fetch_html(url):
                         raise RequestException(f'Website returned HTTP {response.status}.')
                     if response.getheader('Content-Encoding', 'identity') != 'identity':
                         raise RequestException('Unsupported webpage encoding.')
-                    return response.read(MAX_BYTES), url
+                    if complete_html and response.headers.get_content_type() not in ('text/html', 'application/xhtml+xml'):
+                        raise RequestException('The response is not HTML.')
+                    data = response.read(MAX_BYTES + 1 if complete_html else MAX_BYTES)
+                    if complete_html and (len(data) > MAX_BYTES or response.length):
+                        raise RequestException('The webpage could not be fully inspected.')
+                    return data, url, response.headers
             finally:
                 connection.close()
     except (OSError, ValueError, http.client.HTTPException) as error:
