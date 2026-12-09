@@ -1,57 +1,5 @@
 [
   {
-    "id": "merlot",
-    "url": "https://www.merlot.org/",
-    "submit": "https://www.merlot.org/",
-    "source": "https://info.merlot.org/merlothelp/Membership.htm",
-    "evidence": "Members can contribute learning resources. Membership has no fee.",
-    "checked": "2026-12-03",
-    "requirements": "Create a free member account and submit an open educational resource using Add a Material. MERLOT does not allow advertising.",
-    "industries": [
-      "Education"
-    ],
-    "type": "Niche Directory Submission"
-  },
-  {
-    "id": "alternativeto",
-    "url": "https://alternativeto.net/",
-    "submit": "https://alternativeto.net/faq/#add-a-new-application",
-    "source": "https://alternativeto.net/faq/",
-    "evidence": "An unpaid submission queue is available. Optional priority review costs extra.",
-    "checked": "2026-12-03",
-    "requirements": "Verified personal email and a usable app supporting English. Use Suggest new application after signing in.",
-    "industries": [
-      "Technology"
-    ],
-    "type": "Niche Directory Submission"
-  },
-  {
-    "id": "producthunt",
-    "url": "https://www.producthunt.com/",
-    "submit": "https://www.producthunt.com/",
-    "source": "https://help.producthunt.com/en/articles/17734306-1-how-product-hunt-works",
-    "evidence": "Submitting and launching a product costs nothing.",
-    "checked": "2026-12-03",
-    "requirements": "Personal account with verified email. Prepare a tagline, description, logo, screenshot, and launch tags.",
-    "industries": [
-      "Technology"
-    ],
-    "type": "Niche Directory Submission"
-  },
-  {
-    "id": "launchingnext",
-    "url": "https://www.launchingnext.com/",
-    "submit": "https://www.launchingnext.com/submit/",
-    "source": "https://www.launchingnext.com/submit/?via=launchdb",
-    "evidence": "The standard submission is free; expedited consideration is a paid upgrade.",
-    "checked": "2026-12-03",
-    "requirements": "A startup URL, short headline, description, tags, and submitter details.",
-    "industries": [
-      "Technology"
-    ],
-    "type": "Niche Directory Submission"
-  },
-  {
     "id": "thomasnet",
     "url": "https://www.thomasnet.com/",
     "submit": "https://www.thomasnet.com/claim",
@@ -154,28 +102,6 @@
     ],
     "region": "India",
     "type": "Business Listing"
-  },
-  {
-    "id": "google-business-profile",
-    "url": "https://business.google.com/",
-    "submit": "https://business.google.com/add",
-    "source": "https://support.google.com/business/answer/2911778",
-    "evidence": "Google lets eligible businesses add or claim a profile for free on Search and Maps.",
-    "checked": "2026-12-07",
-    "requirements": "For eligible businesses that meet customers in person. A Google account and business verification are required.",
-    "all_industries": true,
-    "type": "Local Citation Submission"
-  },
-  {
-    "id": "bing-places",
-    "url": "https://www.bing.com/forbusiness/",
-    "submit": "https://www.bing.com/forbusiness/",
-    "source": "https://www.bing.com/forbusiness/help/modernExperience",
-    "evidence": "Bing Places lets businesses claim or create a local listing for free.",
-    "checked": "2026-12-07",
-    "requirements": "Use Get started or Sign in, choose the country where your business operates, and verify the listing. For supported markets and eligible local businesses.",
-    "all_industries": true,
-    "type": "Local Citation Submission"
   },
   {
     "id": "hotfrog-usa",
@@ -512,18 +438,6 @@
     "type": "Guest Posting"
   },
   {
-    "id": "wordpress-site",
-    "url": "https://wordpress.com/",
-    "submit": "https://wordpress.com/start",
-    "source": "https://wordpress.com/blog-community-bloggers/",
-    "evidence": "WordPress.com offers a free public blog and publishing tools.",
-    "checked": "2026-12-09",
-    "requirements": "Create a free site, select a free address and publish original content.",
-    "all_industries": true,
-    "region": "Global",
-    "type": "Web 2.0 Submission"
-  },
-  {
     "id": "raindrop",
     "url": "https://raindrop.io/",
     "submit": "https://app.raindrop.io/",
@@ -584,68 +498,6 @@
     "type": "Profile Creation"
   },
   {
-    "id": "reddit-forum",
-    "url": "https://www.reddit.com/",
-    "submit": "https://www.reddit.com/submit",
-    "source": "https://support.reddithelp.com/hc/en-us/articles/360060422572-How-do-I-post-and-comment-on-Reddit",
-    "evidence": "A Reddit account can start discussions in communities that allow posting.",
-    "checked": "2026-12-09",
-    "requirements": "Choose a community relevant to your industry. Check its posting and self-promotion rules before sharing any link.",
-    "all_industries": true,
-    "region": "Global",
-    "type": "Forum Submission"
-  },
-  {
-    "id": "stackoverflow-questions",
-    "url": "https://stackoverflow.com/",
-    "submit": "https://stackoverflow.com/questions/ask",
-    "source": "https://stackoverflow.com/help/on-topic",
-    "evidence": "Stack Overflow accepts programming questions and answers from registered users without a posting fee.",
-    "checked": "2026-12-09",
-    "requirements": "Ask a specific programming question with relevant technical detail. Follow disclosure and self-promotion rules.",
-    "industries": [
-      "Technology"
-    ],
-    "region": "Global",
-    "type": "Q&A Submission"
-  },
-  {
-    "id": "wordpress-reader",
-    "url": "https://wordpress.com/",
-    "submit": "https://wordpress.com/read",
-    "source": "https://wordpress.com/support/reader/",
-    "evidence": "WordPress.com Reader offers free commenting on posts whose authors allow comments.",
-    "checked": "2026-12-09",
-    "requirements": "Sign in, look for posts that match your topic, and add a relevant comment where the author allows it.",
-    "all_industries": true,
-    "region": "Global",
-    "type": "Blog Commenting"
-  },
-  {
-    "id": "prlog",
-    "url": "https://www.prlog.org/",
-    "submit": "https://www.prlog.org/submit-free-press-release.html",
-    "source": "https://www.prlog.org/pub/",
-    "evidence": "PRLog offers free press release submission, hosting, and basic distribution.",
-    "checked": "2026-12-09",
-    "requirements": "Create a free account and submit a newsworthy release under the appropriate industry and location.",
-    "all_industries": true,
-    "region": "Global",
-    "type": "Press Release Submission"
-  },
-  {
-    "id": "calameo-powerpoint",
-    "url": "https://www.calameo.com/",
-    "submit": "https://www.calameo.com/",
-    "source": "https://support.calameo.com/hc/en-us/articles/205481248-What-types-of-documents-can-I-convert-on-Calam%C3%A9o",
-    "evidence": "Calaméo accepts PPT and PPTX and offers publication on a free Basic account.",
-    "checked": "2026-12-09",
-    "requirements": "Create a Basic account, choose Publish and upload your PowerPoint file. Select public visibility if it is meant to be shared.",
-    "all_industries": true,
-    "region": "Global",
-    "type": "PPT Submission"
-  },
-  {
     "id": "flickr-images",
     "url": "https://www.flickr.com/",
     "submit": "https://www.flickr.com/photos/upload/",
@@ -688,17 +540,67 @@
     "type": "Guest Posting"
   },
   {
-    "id": "english-language-learners",
-    "url": "https://ell.stackexchange.com/",
-    "submit": "https://ell.stackexchange.com/questions/ask",
-    "source": "https://ell.stackexchange.com/help/on-topic",
-    "evidence": "English Language Learners Stack Exchange accepts questions about learning English, including grammar, vocabulary and usage.",
+    "id": "on-los-angeles",
+    "url": "https://onlosangeles.com/",
+    "submit": "https://onlosangeles.com/add-your-business/",
+    "source": "https://onlosangeles.com/add-your-business/",
+    "evidence": "OnLosAngeles accepts free business submissions for its Los Angeles directory.",
     "checked": "2026-12-09",
-    "requirements": "Sign in to ask a specific question or answer one. Follow the topic and self-promotion rules before linking to a resource.",
-    "industries": [
-      "Education"
-    ],
-    "region": "Global",
-    "type": "Q&A Submission"
+    "requirements": "Enter your business name, Los Angeles area address, contact information and website. Check for an existing entry before adding one.",
+    "all_industries": true,
+    "region": "Los Angeles, California, USA",
+    "type": "Business Listing"
+  },
+  {
+    "id": "business-closeby-nyc",
+    "url": "https://businesscloseby.com/",
+    "submit": "https://businesscloseby.com/city/new-york-ny",
+    "source": "https://businesscloseby.com/city/new-york-ny",
+    "evidence": "BusinessCloseBy has a New York City directory page with a free business submission option.",
+    "checked": "2026-12-09",
+    "requirements": "Choose Add your business on the city page and provide your New York City business details.",
+    "all_industries": true,
+    "region": "New York City, New York, USA",
+    "type": "Business Listing"
+  },
+  {
+    "id": "dubai-companies-list",
+    "url": "https://dubaicompanieslist.com/",
+    "submit": "https://dubaicompanieslist.com/location/dubai/",
+    "source": "https://dubaicompanieslist.com/faq/",
+    "evidence": "Dubai Companies List maintains a Dubai section and offers a free self-service Starter listing.",
+    "checked": "2026-12-09",
+    "requirements": "Create an account, select Starter, and add your business with Dubai as its location and your actual local address.",
+    "all_industries": true,
+    "region": "Dubai, United Arab Emirates",
+    "type": "Business Listing"
+  },
+  {
+    "id": "uae-click",
+    "url": "https://www.uaeclick.com/",
+    "submit": "https://www.uaeclick.com/add-business",
+    "source": "https://www.uaeclick.com/add-business",
+    "evidence": "UAEClick offers a free basic business profile and accepts a city and emirate in its registration form.",
+    "checked": "2026-12-09",
+    "requirements": "Enter your actual city, choose its emirate and provide your UAE business address and contact details.",
+    "all_industries": true,
+    "region": "United Arab Emirates",
+    "type": "Business Listing",
+    "additional_regions": [
+      "Abu Dhabi, United Arab Emirates",
+      "Ajman, United Arab Emirates",
+      "Al Ain, United Arab Emirates",
+      "Dibba Al Fujairah, United Arab Emirates",
+      "Dubai, United Arab Emirates",
+      "Fujairah, United Arab Emirates",
+      "Hatta, United Arab Emirates",
+      "Kalba, United Arab Emirates",
+      "Khor Fakkan, United Arab Emirates",
+      "Madinat Zayed, United Arab Emirates",
+      "Ras Al Khaimah, United Arab Emirates",
+      "Ruwais, United Arab Emirates",
+      "Sharjah, United Arab Emirates",
+      "Umm Al Quwain, United Arab Emirates"
+    ]
   }
 ]

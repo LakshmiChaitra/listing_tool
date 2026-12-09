@@ -6,8 +6,8 @@ Search automatically scores accessible submission pages. Use Refresh quality sco
 
 DA, PA and Spam Score workflow
 
-1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings. For a state-specific search, select USA and choose a state. You can search for UAE to find United Arab Emirates.
-2. Select a Submission type to target one of the 19 supported methods. Business Listing is the default and finds directories with a company submission route.
+1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings. Select USA to choose a state or city, or select UAE to choose a city. Leave the city field at All cities for a wider search.
+2. Select a Submission type to target one of the 11 supported methods. Business Listing is the default and finds directories with a company submission route.
 3. Open SEO analysis or Qualified listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
 4. Qualified listings and Excel exports require DA 20+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. PA is optional and remains visible where available. Use Needs scores or Rejected to review other links.
 5. Review the submission route, the free option and eligibility. Record those checks with Confirm free & eligible. This confirmation is saved in the browser.

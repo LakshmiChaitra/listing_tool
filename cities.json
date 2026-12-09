@@ -1,0 +1,109 @@
+{
+  "USA": {
+    "Alabama": ["Birmingham", "Huntsville", "Mobile", "Montgomery", "Tuscaloosa"],
+    "Alaska": ["Anchorage", "Fairbanks", "Juneau", "Wasilla"],
+    "Arizona": ["Chandler", "Gilbert", "Glendale", "Mesa", "Peoria", "Phoenix", "Scottsdale", "Tempe", "Tucson"],
+    "Arkansas": ["Fayetteville", "Fort Smith", "Little Rock", "Springdale"],
+    "California": ["Anaheim", "Bakersfield", "Chico", "Fremont", "Fresno", "Irvine", "Long Beach", "Los Angeles", "Oakland", "Oceanside", "Ontario", "Pasadena", "Riverside", "Sacramento", "San Bernardino", "San Diego", "San Francisco", "San Jose", "Santa Ana", "Santa Barbara", "Santa Clara", "Santa Monica", "Stockton"],
+    "Colorado": ["Aurora", "Boulder", "Colorado Springs", "Denver", "Fort Collins", "Lakewood"],
+    "Connecticut": ["Bridgeport", "Hartford", "New Haven", "Stamford", "Waterbury"],
+    "Delaware": ["Dover", "Newark", "Wilmington"],
+    "District of Columbia": ["Washington"],
+    "Florida": ["Fort Lauderdale", "Jacksonville", "Miami", "Miami Beach", "Orlando", "St. Petersburg", "Tallahassee", "Tampa", "West Palm Beach"],
+    "Georgia": ["Atlanta", "Augusta", "Columbus", "Macon", "Savannah"],
+    "Hawaii": ["Hilo", "Honolulu", "Kailua", "Kailua-Kona"],
+    "Idaho": ["Boise", "Idaho Falls", "Meridian", "Nampa"],
+    "Illinois": ["Aurora", "Chicago", "Joliet", "Naperville", "Peoria", "Rockford", "Springfield"],
+    "Indiana": ["Bloomington", "Evansville", "Fort Wayne", "Indianapolis", "South Bend"],
+    "Iowa": ["Cedar Rapids", "Davenport", "Des Moines", "Iowa City", "Sioux City"],
+    "Kansas": ["Kansas City", "Lawrence", "Overland Park", "Topeka", "Wichita"],
+    "Kentucky": ["Bowling Green", "Frankfort", "Lexington", "Louisville", "Owensboro"],
+    "Louisiana": ["Baton Rouge", "Lafayette", "New Orleans", "Shreveport"],
+    "Maine": ["Auburn", "Augusta", "Bangor", "Lewiston", "Portland"],
+    "Maryland": ["Annapolis", "Baltimore", "Frederick", "Gaithersburg", "Rockville", "Silver Spring"],
+    "Massachusetts": ["Boston", "Cambridge", "Lowell", "Springfield", "Worcester"],
+    "Michigan": ["Ann Arbor", "Detroit", "Flint", "Grand Rapids", "Lansing", "Warren"],
+    "Minnesota": ["Bloomington", "Duluth", "Minneapolis", "Rochester", "Saint Paul"],
+    "Mississippi": ["Biloxi", "Gulfport", "Hattiesburg", "Jackson", "Southaven"],
+    "Missouri": ["Columbia", "Independence", "Kansas City", "Springfield", "St. Louis"],
+    "Montana": ["Billings", "Bozeman", "Great Falls", "Helena", "Missoula"],
+    "Nebraska": ["Bellevue", "Grand Island", "Lincoln", "Omaha"],
+    "Nevada": ["Carson City", "Henderson", "Las Vegas", "North Las Vegas", "Reno"],
+    "New Hampshire": ["Concord", "Dover", "Manchester", "Nashua", "Portsmouth"],
+    "New Jersey": ["Atlantic City", "Edison", "Hoboken", "Jersey City", "Newark", "Paterson", "Trenton"],
+    "New Mexico": ["Albuquerque", "Las Cruces", "Rio Rancho", "Santa Fe"],
+    "New York": ["Albany", "Buffalo", "New York City", "Rochester", "Syracuse", "Yonkers"],
+    "North Carolina": ["Asheville", "Charlotte", "Durham", "Greensboro", "Raleigh", "Wilmington", "Winston-Salem"],
+    "North Dakota": ["Bismarck", "Fargo", "Grand Forks", "Minot"],
+    "Ohio": ["Akron", "Cincinnati", "Cleveland", "Columbus", "Dayton", "Toledo"],
+    "Oklahoma": ["Broken Arrow", "Norman", "Oklahoma City", "Tulsa"],
+    "Oregon": ["Bend", "Eugene", "Portland", "Salem"],
+    "Pennsylvania": ["Allentown", "Erie", "Harrisburg", "Philadelphia", "Pittsburgh", "Reading"],
+    "Rhode Island": ["Cranston", "Newport", "Pawtucket", "Providence", "Warwick"],
+    "South Carolina": ["Charleston", "Columbia", "Greenville", "Myrtle Beach", "North Charleston"],
+    "South Dakota": ["Aberdeen", "Brookings", "Pierre", "Rapid City", "Sioux Falls"],
+    "Tennessee": ["Chattanooga", "Clarksville", "Knoxville", "Memphis", "Nashville"],
+    "Texas": ["Arlington", "Austin", "Corpus Christi", "Dallas", "El Paso", "Fort Worth", "Frisco", "Houston", "Lubbock", "Plano", "San Antonio"],
+    "Utah": ["Ogden", "Provo", "Salt Lake City", "St. George", "West Valley City"],
+    "Vermont": ["Burlington", "Montpelier", "Rutland", "South Burlington"],
+    "Virginia": ["Alexandria", "Arlington", "Charlottesville", "Chesapeake", "Newport News", "Norfolk", "Richmond", "Roanoke", "Virginia Beach"],
+    "Washington": ["Bellevue", "Everett", "Olympia", "Seattle", "Spokane", "Tacoma", "Vancouver"],
+    "West Virginia": ["Charleston", "Huntington", "Morgantown", "Parkersburg"],
+    "Wisconsin": ["Green Bay", "Kenosha", "Madison", "Milwaukee", "Racine"],
+    "Wyoming": ["Casper", "Cheyenne", "Gillette", "Laramie"]
+  },
+  "United Arab Emirates": {
+    "Abu Dhabi": [
+      "أبوظبي",
+      "أبو ظبي"
+    ],
+    "Ajman": [
+      "عجمان"
+    ],
+    "Al Ain": [
+      "العين",
+      "Al-Ain"
+    ],
+    "Dibba Al Fujairah": [
+      "دبا الفجيرة",
+      "Dibba al-Fujairah"
+    ],
+    "Dubai": [
+      "دبي"
+    ],
+    "Fujairah": [
+      "الفجيرة"
+    ],
+    "Hatta": [
+      "حتا"
+    ],
+    "Kalba": [
+      "كلباء"
+    ],
+    "Khor Fakkan": [
+      "خورفكان",
+      "خور فكان",
+      "Khorfakkan"
+    ],
+    "Madinat Zayed": [
+      "مدينة زايد",
+      "Madinat Zayid"
+    ],
+    "Ras Al Khaimah": [
+      "رأس الخيمة",
+      "راس الخيمة",
+      "Ras Al-Khaimah"
+    ],
+    "Ruwais": [
+      "الرويس",
+      "Al Ruwais"
+    ],
+    "Sharjah": [
+      "الشارقة"
+    ],
+    "Umm Al Quwain": [
+      "أم القيوين",
+      "ام القيوين",
+      "Umm Al-Quwain"
+    ]
+  }}

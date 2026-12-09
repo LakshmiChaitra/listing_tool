@@ -16,8 +16,9 @@ from flask import Flask, g, request, jsonify, send_file
 from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
-from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, BUSINESS_TYPES, CATS, LOCAL_CITATION,
-                    GLOBAL_SUBMISSION_TYPES, SUBMISSION_TYPES, domain, fetch, reviewed_rows, text, verify)
+from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGIONS,
+                    GLOBAL_SUBMISSION_TYPES, SUBMISSION_TYPES, UAE, UAE_CITY_REGIONS,
+                    domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from metrics import enrich
 from openpyxl.styles import Font, PatternFill
@@ -36,7 +37,7 @@ public_page_pool = ThreadPoolExecutor(max_workers=10)
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
 US_STATES = json.loads((BASE / 'us_states.json').read_text(encoding='utf-8'))
-LOCATIONS = {*COUNTRIES, 'Global', *(f'{state}, USA' for state in US_STATES)}
+LOCATIONS = {*COUNTRIES, 'Global', *(f'{state}, USA' for state in US_STATES)} | CITY_REGIONS
 
 
 def listing_key(url):
@@ -144,6 +145,11 @@ def us_states():
     return jsonify(US_STATES)
 
 
+@app.get('/cities')
+def cities():
+    return jsonify({'USA': CITIES['USA'], 'UAE': list(CITIES[UAE])})
+
+
 @app.get('/submission-types')
 def submission_types():
     return jsonify(list(SUBMISSION_TYPES))
@@ -187,18 +193,27 @@ def search_query(task):
     return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
 
 
-def business_queries(region, niche, submission_type):
-    market = {'USA': 'United States', 'United Arab Emirates': 'UAE', 'Global': 'worldwide'}.get(region, region)
+def search_market(region):
+    if region in CITY_REGIONS:
+        city, qualifier = region.split(', ', 1)
+        area = qualifier.replace('USA', 'United States') if region.endswith(', USA') else 'UAE'
+        return f'"{city}" {area}'
     if region.endswith(', USA'):
-        market = '"' + region.removesuffix(', USA') + '" United States'
-    directory = 'local business directory' if submission_type == LOCAL_CITATION else 'business directory'
-    queries = [f'{market} {directory} add your company',
-               f'{market} {directory} free listing submit company',
+        return f'"{region.removesuffix(", USA")}" United States'
+    return {'USA': 'United States', UAE: 'UAE'}.get(region, region)
+
+
+def business_queries(region, niche):
+    market = 'worldwide' if region == 'Global' else search_market(region)
+    queries = [f'{market} business directory add your company',
+               f'{market} business directory free listing submit company',
                f'{market} {niche if niche != "General Business" else "local"} directory claim or submit business']
     if region == 'Qatar':
         queries.insert(1, 'دليل الشركات قطر أضف شركتك مجانا إدراج شركة')
-    elif region == 'United Arab Emirates':
-        queries.insert(1, 'دليل الشركات الإمارات أضف شركتك مجانا إدراج شركة')
+    elif region == UAE or region in UAE_CITY_REGIONS:
+        city = region.split(', ', 1)[0]
+        arabic_city = CITIES[UAE][city][0] if city in CITIES[UAE] else ''
+        queries.insert(1, f'دليل الشركات الإمارات {arabic_city} أضف شركتك مجانا إدراج شركة')
     return queries
 
 
@@ -264,8 +279,10 @@ def search():
         ):
             raise ValueError('Select at least one valid location.')
         regions = list(dict.fromkeys(regions))
+        broader = {region.split(', ', 1)[1] for region in regions if region in CITY_REGIONS}
         if any(region.endswith(', USA') for region in regions):
-            regions = [region for region in regions if region != 'USA']
+            broader.add('USA')
+        regions = [region for region in regions if region not in broader]
         if PUBLIC and len(regions) > 6:
             raise ValueError('Choose up to six locations per search.')
         industry = data.get('industry', 'Auto')
@@ -301,8 +318,8 @@ def search():
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
         excluded.update(website_domains(data.get('existing_sites', [])))
         catalog_industry = None if preview_only and selected_industry == 'Auto' and not body else industry
-        reviewed_options = reviewed_rows(catalog_industry, domain(url), regions, excluded, submission_type)
-        paid_rows = reviewed_rows(catalog_industry, domain(url), regions, excluded, submission_type, paid=True)
+        reviewed_options = reviewed_rows(catalog_industry, regions, excluded, submission_type)
+        paid_rows = reviewed_rows(catalog_industry, regions, excluded, submission_type, paid=True)
         if paid_rows:
             attach(paid_rows, include_saved=not PUBLIC)
         if preview_only:
@@ -311,10 +328,10 @@ def search():
         regional_tasks = []
         niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
         for region in regions:
-            if submission_type in BUSINESS_TYPES:
-                queries = business_queries(region, niche, submission_type)
+            if submission_type == BUSINESS_LISTING:
+                queries = business_queries(region, niche)
             else:
-                market = '' if region == 'Global' else region.replace(', USA', ' United States')
+                market = '' if region == 'Global' else search_market(region)
                 topic = '' if niche == 'General Business' else niche
                 terms = SUBMISSION_TYPES[submission_type].split('|')
                 queries = [' '.join(filter(None, (market, topic, terms[0], 'free'))),
@@ -334,7 +351,7 @@ def search():
                 search_results = list(pool.map(search_query, tasks))
         failures = timed_out + sum(failed for _, failed in search_results)
         candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
-                                                   submission_type in BUSINESS_TYPES)
+                                                   submission_type == BUSINESS_LISTING)
 
         unchecked = deferred = 0
         if PUBLIC:
@@ -359,7 +376,7 @@ def search():
             remember_discovery(site, f'locations-v2:{selected_industry}:{submission_type}', regions, rows, excluded)
         discovered_count = len(rows)
         for row in reviewed_options:
-            if submission_type in BUSINESS_TYPES:
+            if submission_type == BUSINESS_LISTING:
                 rows[listing_key(row['Submission URL'])] = row
             else:
                 rows.setdefault(listing_key(row['Submission URL']), row)

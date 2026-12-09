@@ -2,7 +2,7 @@ from upgrade import FREE_BUSINESS
 import json, re
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit, urljoin
+from urllib.parse import unquote, urlsplit, urljoin
 import tldextract
 from bs4 import BeautifulSoup
 from requests import RequestException
@@ -23,35 +23,41 @@ CATS={'Education':['education','learning','grammar','language','student','teache
 
 SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encoding='utf-8'))
 BUSINESS_LISTING = 'Business Listing'
-LOCAL_CITATION = 'Local Citation Submission'
-BUSINESS_TYPES = {BUSINESS_LISTING, LOCAL_CITATION}
-LOCAL_SUBMISSION_TYPES = BUSINESS_TYPES | {'Classified Submission'}
+LOCAL_SUBMISSION_TYPES = {BUSINESS_LISTING, 'Classified Submission'}
 GLOBAL_SUBMISSION_TYPES = set(SUBMISSION_TYPES) - LOCAL_SUBMISSION_TYPES
 MAP_PROVIDERS = {'google', 'bing'}
 
 
-def reviewed_rows(category, website, regions, excluded, submission_type='', *, paid=False):
-    categories = {category}
-    if submission_type == 'Niche Directory Submission' and website == 'grammarworkout.com' and category == 'Education':
-        categories.add('Technology')
+CITIES = json.loads((BASE / 'cities.json').read_text(encoding='utf-8'))
+UAE = 'United Arab Emirates'
+US_CITY_REGIONS = {f'{city}, {state}, USA' for state, cities in CITIES['USA'].items() for city in cities}
+UAE_CITY_REGIONS = {f'{city}, {UAE}' for city in CITIES[UAE]}
+CITY_REGIONS = US_CITY_REGIONS | UAE_CITY_REGIONS
+
+
+def reviewed_rows(category, regions, excluded, submission_type, *, paid=False):
     rows = []
-    for record in json.loads((BASE / 'reviewed_listings.json').read_text()):
+    for record in json.loads((BASE / 'reviewed_listings.json').read_text(encoding='utf-8')):
         price = record.get('paid_price')
         if paid != (price is not None):
             continue
         if paid and not (price['currency'] == 'USD' and 0 < price['cents'] < 500):
             continue
-        region = record.get('region', 'Global')
-        if region == 'USA' and record.get('state_sections'):
-            region = next((selected for selected in regions if selected.endswith(', USA')), region)
-        if submission_type and record['type'] != submission_type:
+        if record['type'] != submission_type:
             continue
-        if region not in regions and not (region == 'Global' and record['type'] in GLOBAL_SUBMISSION_TYPES):
+        region = record.get('region', 'Global')
+        markets = {region, *record.get('additional_regions', [])}
+        if record.get('state_sections'):
+            markets.update(selected for selected in regions if selected.endswith(', USA') and selected not in CITY_REGIONS)
+        match = next((selected for selected in regions if selected in markets), None)
+        if match:
+            region = match
+        elif not (region == 'Global' and submission_type in GLOBAL_SUBMISSION_TYPES):
             continue
         key = domain(record['url'])
         age = (date.today() - date.fromisoformat(record['checked'])).days
         if key in excluded or not 0 <= age <= (30 if paid else 90) or not (
-            record.get('all_industries') or categories.intersection(record['industries'])
+            record.get('all_industries') or category in record['industries']
         ):
             continue
         row = {
@@ -111,14 +117,50 @@ REGIONAL_MARKETS = {
 }
 
 
+# Only titles, headings and routes can establish the focus of a city-specific page.
+# Use the state as additional evidence for US city names shared by multiple markets.
+US_STATE_CODES = dict(zip(sorted(CITIES['USA']), (
+    'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO '
+    'MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'
+).split(), strict=True))
+US_CITY_ALIASES = {
+    'New York City': ('New York City', 'NYC'),
+    'Washington': ('Washington, DC', 'Washington DC', 'District of Columbia'),
+}
+US_CITY_COUNTS = {
+    city: sum(city in places for places in CITIES['USA'].values())
+    for places in CITIES['USA'].values()
+    for city in places
+}
+
+
+def mentions_any(phrases, context):
+    pattern = '|'.join(re.escape(phrase) for phrase in phrases)
+    return bool(re.search(r'(?<!\w)(?:' + pattern + r')(?!\w)', context, re.I))
+
+
 def matches_market(region, page, url, context):
-    if region.endswith(', USA'):
-        state = region.removesuffix(', USA')
-        market = re.escape(state)
+    if region in CITY_REGIONS or region.endswith(', USA'):
+        parsed = urlsplit(url)
         headings = ' '.join(tag.get_text(' ', strip=True) for tag in page.select('title, h1, h2'))
-        context = headings + ' ' + (urlsplit(url).hostname or '').replace('-', ' ')
-    else:
-        market = REGIONAL_MARKETS.get(region, re.escape(region))
+        route = re.sub(r'[-_/]+', ' ', unquote((parsed.hostname or '') + parsed.path))
+        focus = f'{headings} {route}'
+        if region in US_CITY_REGIONS:
+            city, state, _ = region.split(', ')
+            if not mentions_any(US_CITY_ALIASES.get(city, (city,)), focus):
+                return False
+            if US_CITY_COUNTS[city] > 1:
+                code = US_STATE_CODES[state]
+                return mentions_any((state,), f'{focus} {context}') or bool(
+                    re.search(rf'{re.escape(city)}[, ]+{code}\b', f'{focus} {context}', re.I)
+                )
+            return True
+        if region in UAE_CITY_REGIONS:
+            city, _ = region.split(', ')
+            return mentions_any((city, *CITIES[UAE][city]), focus)
+        context = focus
+        region = region.removesuffix(', USA')
+    market = REGIONAL_MARKETS.get(region, re.escape(region))
     return bool(re.search(r'(?<!\w)(?:' + market + r')(?!\w)', context, re.I))
 
 
@@ -148,16 +190,16 @@ def has_listing_form(page):
     return False
 
 
-def verify_business(url, region, category, submission_type):
+def verify_business(url, region, category):
     from metrics import score
 
-    if submission_type == BUSINESS_LISTING and extract(url).domain in MAP_PROVIDERS:
+    if extract(url).domain in MAP_PROVIDERS:
         return None
     try:
         page, final = fetch(url)
     except RequestException:
         return None
-    if submission_type == BUSINESS_LISTING and extract(final).domain in MAP_PROVIDERS:
+    if extract(final).domain in MAP_PROVIDERS:
         return None
     routes = list(dict.fromkeys(business_routes(page, final)))[:2]
     body = text(page)
@@ -193,7 +235,7 @@ def verify_business(url, region, category, submission_type):
             continue
         row = {
             'Website': domain(actual), 'Submission URL': actual, 'Category': category,
-            'Search region': region, 'Submission Type': submission_type,
+            'Search region': region, 'Submission Type': BUSINESS_LISTING,
             'Free evidence': free.group(), 'Evidence URL': actual if free is not free_listing else final,
             'Status': 'Business submission route found; publisher eligibility applies',
             'DA': None, 'PA': None, 'Spam score': None,
@@ -209,23 +251,15 @@ SUBMISSION_OBJECTS = {
     'Article Submission': r'articles?',
     'Blog Submission': r'blogs?|blog feeds?',
     'Guest Posting': r'guest posts?|pitches?|article proposals?',
-    'Web 2.0 Submission': r'blogs?|websites?',
     'Social Bookmarking': r'bookmarks?|links?',
     'Classified Submission': r'classifieds?|classified ads?|ads?',
     'Profile Creation': r'(?:public |company |business )?profiles?',
-    'Forum Submission': r'(?:forum )?(?:threads?|discussions?)',
-    'Q&A Submission': r'questions?|answers?',
-    'Blog Commenting': r'(?:blog )?comments?|repl(?:y|ies)',
-    'Press Release Submission': r'press releases?',
     'PDF Submission': r'pdfs?|pdf documents?',
-    'PPT Submission': r'(?:powerpoint )?(?:presentations?|slides?)|pptx?',
     'Image Submission': r'images?|photos?|pictures?',
     'Wiki Submission': r'wiki pages?|wiki articles?|wiki edits?',
-    'Niche Directory Submission': r'resources?|apps?|products?|tools?|directory listings?',
 }
 UPLOAD_FORMATS = {
     'PDF Submission': r'\bpdf\b',
-    'PPT Submission': r'\b(?:pptx?|powerpoint|application/vnd\.openxmlformats-officedocument\.presentationml\.presentation)\b',
     'Image Submission': r'image/|\b(?:jpe?g|png|webp|gif)\b',
 }
 FREE_CONTENT = (
@@ -277,8 +311,8 @@ def verify(item):
     from metrics import score
 
     url, region, category, kind = item
-    if kind in BUSINESS_TYPES:
-        return verify_business(url, region, category, kind)
+    if kind == BUSINESS_LISTING:
+        return verify_business(url, region, category)
     objects = SUBMISSION_OBJECTS.get(kind)
     if not objects:
         return None
@@ -304,13 +338,13 @@ def verify(item):
         details = body if candidate == final else text(target)
         context = details + ' ' + body
         free = free_pattern.search(context)
-        # A public comment form is already evidence of a free posting route.
-        if (not free and kind != 'Blog Commenting') or any(
+        if not free or any(
             pattern.search(context) for pattern in (PAID, NO_FREE_LISTING, REQUIRED_PAYMENT)
         ):
             continue
-        if kind in LOCAL_SUBMISSION_TYPES and region != 'Global' and not matches_market(region, page, actual, context):
-            continue
+        if (region in CITY_REGIONS or (kind in LOCAL_SUBMISSION_TYPES and region != 'Global')):
+            if not (matches_market(region, page, final, context) or matches_market(region, target, actual, context)):
+                continue
         broad = re.search(r'\b(?:any (?:subject|topic|industry)|all (?:subjects|topics|industries))\b', context, re.I)
         if category in CATS and not broad and not any(
             re.search(r'\b' + re.escape(word) + r's?\b', context, re.I) for word in CATS[category]
@@ -319,8 +353,8 @@ def verify(item):
         row = {
             'Website': domain(actual), 'Submission URL': actual, 'Category': category,
             'Search region': region, 'Submission Type': kind,
-            'Free evidence': free.group() if free else 'Public comment form available',
-            'Evidence URL': actual if not free or free.start() < len(details) else final,
+            'Free evidence': free.group(),
+            'Evidence URL': actual if free.start() < len(details) else final,
             'Status': 'Submission form found; publisher eligibility applies',
             'DA': None, 'PA': None, 'Spam score': None,
         }
