@@ -32,7 +32,7 @@ MAP_PROVIDERS = {'google', 'bing'}
 
 def reviewed_rows(category, website, regions, excluded, submission_type='', *, paid=False):
     categories = {category}
-    if website == 'grammarworkout.com' and category == 'Education':
+    if submission_type == 'Niche Directory Submission' and website == 'grammarworkout.com' and category == 'Education':
         categories.add('Technology')
     rows = []
     for record in json.loads((BASE / 'reviewed_listings.json').read_text()):

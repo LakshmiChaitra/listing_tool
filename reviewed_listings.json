@@ -672,5 +672,33 @@
     ],
     "region": "Global",
     "type": "Wiki Submission"
+  },
+  {
+    "id": "edutopia-guest",
+    "url": "https://www.edutopia.org/",
+    "submit": "https://www.edutopia.org/about/your-turn-write-us",
+    "source": "https://www.edutopia.org/about/your-turn-write-us",
+    "evidence": "Edutopia accepts editorial pitches from educators and others with pre-K–12 education expertise.",
+    "checked": "2026-12-09",
+    "requirements": "Follow the submission instructions and pitch a practical, original teaching idea backed by classroom experience. Editorial review applies.",
+    "industries": [
+      "Education"
+    ],
+    "region": "Global",
+    "type": "Guest Posting"
+  },
+  {
+    "id": "english-language-learners",
+    "url": "https://ell.stackexchange.com/",
+    "submit": "https://ell.stackexchange.com/questions/ask",
+    "source": "https://ell.stackexchange.com/help/on-topic",
+    "evidence": "English Language Learners Stack Exchange accepts questions about learning English, including grammar, vocabulary and usage.",
+    "checked": "2026-12-09",
+    "requirements": "Sign in to ask a specific question or answer one. Follow the topic and self-promotion rules before linking to a resource.",
+    "industries": [
+      "Education"
+    ],
+    "region": "Global",
+    "type": "Q&A Submission"
   }
 ]
