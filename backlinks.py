@@ -9,7 +9,7 @@ import tldextract
 from public_web import fetch_document
 
 UNKNOWN = 'Unknown'
-LINK_TYPES = {'DoFollow', 'No Follow', UNKNOWN}
+LINK_TYPES = {'DoFollow', 'No Follow', UNKNOWN, 'DoFollow (publisher example)', 'No Follow (publisher example)'}
 RETIRED_FIELDS = {'Site quality', 'Page readiness', 'Risk indicators', 'Score date', 'Score evidence'}
 NON_FOLLOW = {'nofollow', 'sponsored', 'ugc'}
 PUBLISHER_DOMAIN = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), include_psl_private_domains=True)

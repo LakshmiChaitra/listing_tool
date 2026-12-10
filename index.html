@@ -5,7 +5,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #results{scroll-margin-top:16px}
 #guide{max-width:70ch}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
-.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
+.backlink-example{display:block;margin-top:4px}.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
 .review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
 #locations{flex:0 1 340px;min-width:min(100%,240px);border:1px solid #405474;border-radius:8px;background:#0e192b}
 #locations summary{cursor:pointer;padding:12px}#location-selection{font-size:12px}
@@ -66,6 +66,12 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
+const businessLinkExamples={
+'uaeclick.com':{type:'DoFollow',url:'https://www.uaeclick.com/storytellers',checked:'2026-12-10'},
+'dubaicompanieslist.com':{type:'DoFollow',url:'https://dubaicompanieslist.com/business/company/',checked:'2026-12-10'},
+'companiesinqatar.com':{type:'DoFollow',url:'https://companiesinqatar.com/businesses/dohaweb-web-design-qatar/',checked:'2026-12-10'},
+'qatarloving.com':{type:'DoFollow',url:'https://www.qatarloving.com/business/company/view/doha-team-trading',checked:'2026-12-10'},
+};
 const views={
 all:['Free listings','Free submission options for your website, industry, and selected locations.'],
 checked:['Checked pages','Every search page checked in this run, including pages where a free submission could not be confirmed.'],
@@ -288,12 +294,35 @@ const key=listingReviewKey(row);
 if(linkChecks.has(key))return linkChecks.get(key);
 try{return browserHistory.backlink(activeWebsite,key)}catch{return undefined}
 }
+function backlinkExample(row){
+if(row['Submission Type']!=='Business Listing')return undefined;
+const example=businessLinkExamples[row.Website?.toLowerCase()];
+return example&&Date.now()-Date.parse(example.checked)<90*86400000?example:undefined;
+}
+function exportLinkType(row){
+const checked=backlinkResult(row)?.type;
+if(checked)return checked;
+const example=backlinkExample(row);
+return example?example.type+' (publisher example)':row['Link type']??'Unknown';
+}
 function renderBacklink(cell,row){
 const website=activeWebsite;
 const listing=listingReviewKey(row);
 const result=backlinkResult(row);
+const example=backlinkExample(row);
 const value=document.createElement('span');
-value.textContent=result?.type??row['Link type']??'Unknown';
+value.textContent=result?.type??example?.type??row['Link type']??'Unknown';
+cell.append(value);
+const source=document.createElement('a');
+if(example){
+source.className='backlink-example';
+source.href=example.url;
+source.target='_blank';
+source.rel='noopener noreferrer';
+source.title='Checked on '+example.checked+'. Link settings may vary by listing.';
+source.textContent=result?'Publisher example: '+example.type:'Publisher example';
+cell.append(source);
+}
 const check=document.createElement('details');
 check.className='backlink-check';
 const summary=document.createElement('summary');
@@ -316,7 +345,7 @@ status.setAttribute('role','status');
 status.textContent=result?.message??'Use the public page where your listing is published.';
 form.append(label,button,status);
 check.append(summary,form);
-cell.append(value,check);
+cell.append(check);
 form.addEventListener('submit',async event=>{
 event.preventDefault();
 button.disabled=true;
@@ -334,6 +363,7 @@ linkChecks.set(listing,saved);
 if(!cell.isConnected)render();
 }
 value.textContent=saved.type;
+if(example)source.textContent='Publisher example: '+example.type;
 status.textContent=saved.message;
 }catch(error){
 status.textContent=error.message;
@@ -357,7 +387,7 @@ const status=$('exportstatus');
 if(exportInProgress)return;
 if(!rows.length){status.textContent='Find listings before downloading a report.';return}
 const listings=eligibleRows().map(row=>{
-const listing={...row,'Link type':backlinkResult(row)?.type??row['Link type']??'Unknown'};
+const listing={...row,'Link type':exportLinkType(row)};
 return confirmedListings.has(listingReviewKey(row))
 ?{...listing,'Free confirmed':true,'Eligibility confirmed':true}:listing;
 });

@@ -16,7 +16,7 @@ DA, PA and Spam Score workflow
 
 Link type
 
-Free listings displays Unknown until you check a published listing on the publisher’s website. Open Check backlink on the row, enter the published listing URL, and select Check link. The check looks for a direct link to the website you searched for. No Follow includes links marked sponsored or UGC and page-level nofollow directives. Inaccessible pages, missing links and conflicting attributes stay Unknown. The result is saved in this browser and included in Excel.
+Free listings shows an observed link type automatically when a published publisher example has been checked recently. The source is labeled Publisher example, and Excel labels sample results separately. Check your own published listing to confirm your specific backlink. Without a verified example or published backlink check, the row shows Unknown. Open Check backlink on the row, enter the published listing URL, and select Check link. The check looks for a direct link to the website you searched for. No Follow includes links marked sponsored or UGC and page-level nofollow directives. Inaccessible pages, missing links and conflicting attributes stay Unknown. The result is saved in this browser and included in Excel.
 
 Report history
 
