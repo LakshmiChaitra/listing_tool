@@ -447,7 +447,7 @@ $('copy-status').textContent='';
 }
 function showSearchProgress(event){
 const progress=$('search-progress');
-const label=event.stage==='searching'?'Searching for listing sites':'Checking submission pages';
+const label={searching:'Searching for listing sites',retrying:'Retrying web searches',checking:'Checking submission pages'}[event.stage];
 $('search-popup-title').textContent='Finding listings…';
 $('search-popup-text').textContent=event.total?label+' ('+event.completed+' of '+event.total+')':label+'…';
 if(event.total){progress.max=event.total;progress.value=event.completed}

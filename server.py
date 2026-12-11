@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 from ddgs import DDGS
+from ddgs.exceptions import DDGSException
 from flask import Flask, Response, g, request, jsonify, send_file, stream_with_context
 from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
@@ -201,11 +202,12 @@ def public_results(pool, action, items, timeout):
         future.cancel()
     return [future.result() for future in futures if future in finished], len(pending)
 
-def search_query(task):
+def search_query(task, backend='google,bing,duckduckgo'):
     query, region, category, submission_type = task
     try:
-        # Searching every available backend can outlast the public request deadline.
-        hits = DDGS(timeout=4).text(query, max_results=12, backend='google,yahoo,duckduckgo')
+        hits = DDGS(timeout=5).text(query, max_results=12, backend=backend)
+    except DDGSException as error:
+        return [], str(error) != 'No results found.'
     except Exception:
         return [], True
     return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
@@ -286,9 +288,20 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
     yield {'stage': 'searching', 'completed': 0, 'total': len(tasks)}
     for offset in range(0, len(tasks), 8):
         batch = tasks[offset:offset + 8]
-        results, timed_out = public_results(public_search_pool, search_query, batch, timeout=12)
-        search_results.extend(results)
-        failed_queries += timed_out + sum(failed for _, failed in results)
+        results, _ = public_results(public_search_pool, lambda task: (task, search_query(task)), batch, timeout=15)
+        by_query = dict(results)
+        retry = [task for task in batch if by_query.get(task, ([], True))[1]]
+        if retry:
+            yield {'stage': 'retrying', 'completed': 0, 'total': len(retry)}
+            retried, _ = public_results(
+                public_search_pool, lambda task: (task, search_query(task, backend='bing,brave,mojeek')),
+                retry, timeout=16,
+            )
+            by_query.update(retried)
+        for task in batch:
+            hits, failed = by_query.get(task, ([], True))
+            search_results.append((hits, failed))
+            failed_queries += failed
         yield {'stage': 'searching', 'completed': offset + len(batch), 'total': len(tasks)}
 
     candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
