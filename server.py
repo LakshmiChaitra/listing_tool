@@ -399,8 +399,12 @@ def pricing_page_links():
     url = payload.get('url') if isinstance(payload, dict) else None
     if not isinstance(url, str) or not 0 < len(url.strip()) <= 2048:
         return jsonify(error='Enter the URL of the public page with links.'), 400
+    heading = payload.get('section', '')
+    if not isinstance(heading, str) or len(heading) > 120:
+        return jsonify(error='The table section must be 120 characters or fewer.'), 400
     try:
-        results, _ = public_results(public_page_pool, discover_links, [url], timeout=12)
+        results, _ = public_results(public_page_pool, lambda page: discover_links(page, heading.strip()),
+                                    [url], timeout=12)
         if results:
             return jsonify(results[0])
         return jsonify(error='The page took too long to read.'), 504

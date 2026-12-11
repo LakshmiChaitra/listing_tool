@@ -20,7 +20,7 @@ Free listings shows an observed link type automatically when a published publish
 
 Link pricing checker
 
-Open Link pricing checker in the sidebar and check the current search results, open a public page with external links, or paste individual links. For a public page it checks the first 48 unique external links in the page content. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
+Open Link pricing checker in the sidebar and check the current search results, open a public page with external links, or paste individual links. For a public page it reads linked or plain-text URLs in website tables and checks up to 600 unique links. Enter a table section heading to narrow a long list. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
 
 Report history
 

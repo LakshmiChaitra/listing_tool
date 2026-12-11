@@ -4,7 +4,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
 #guide{max-width:70ch}
-#pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-source-url{flex:1 1 16rem;max-width:39rem}#pricing-source-form{margin:14px 0}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
+#pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-source-url,#pricing-section{flex:1 1 16rem;max-width:39rem}#pricing-source-form>label{display:block;margin:8px 0 4px}#pricing-source-form{margin:14px 0}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
 .backlink-example{display:block;margin-top:4px}.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
 .review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
@@ -73,6 +73,10 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <label for="pricing-source-url">Page with links</label>
 <div class="pricing-toolbar">
 <input id="pricing-source-url" type="text" inputmode="url" required placeholder="https://example.com/directory-list">
+</div>
+<label for="pricing-section">Table section (optional)</label>
+<div class="pricing-toolbar">
+<input id="pricing-section" type="text" placeholder="No Follow Profile Listing" maxlength="120">
 <button type="submit" id="pricing-source-go">Open page and check links</button>
 </div>
 </form>
@@ -223,9 +227,9 @@ $('pricing-source-form').addEventListener('submit',event=>{
 event.preventDefault();
 startPricing(async()=>{
 $('pricing-status').textContent='Opening the page and finding its external links…';
-const result=await pricingRequest('/pricing-page-links',{url:$('pricing-source-url').value.trim()});
+const result=await pricingRequest('/pricing-page-links',{url:$('pricing-source-url').value.trim(),section:$('pricing-section').value.trim()});
 const note=result.total>result.links.length?'The first '+result.links.length+' of '+result.total+' external links were checked.':
-result.links.length?'':'No external links were found in the public page content.';
+result.links.length?'':($('pricing-section').value.trim()?'No external links were found under that table heading.':'No external links were found in the public page content.');
 return {links:result.links,note};
 });
 });

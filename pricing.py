@@ -1,5 +1,8 @@
 """Read public publisher pricing for links a user supplies."""
+import json
 import re
+from datetime import date
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
@@ -9,7 +12,9 @@ from backlinks import public_host, publisher
 from public_web import fetch_document
 
 MAX_LINKS = 8
-MAX_PAGE_LINKS = 48
+MAX_PAGE_LINKS = 600
+REVIEWED_ON = date(2026, 12, 11)
+PRICE_REVIEWS = json.loads(Path(__file__).with_name('pricing_reviews.json').read_text(encoding='utf-8'))
 PLACEMENT = (r'(?:business |company |directory |public |basic |standard |starter |website |blog )*'
              r'(?:listings?|submissions?|publishing|uploads?|(?:business |company )profiles?|classified ads?)')
 PRICE = (r'(?:(?:US\$|CA\$|A\$|\$|₹|€|£|USD|AED|QAR|SAR|INR|EUR|GBP)\s*[0-9][0-9,.]*'
@@ -76,16 +81,31 @@ def read_page(url):
     return section, final
 
 
-def discover_links(value):
+TEXT_LINK = re.compile(r'https?://[^\s<>"\u201c\u201d]+', re.I)
+
+
+def discover_links(value, heading=''):
     url = normalize_url(value)
     section, final = read_page(url)
     root = publisher(public_host(final))
     links = {}
-    for a in section.find_all('a', href=True):
-        if a.find_parent(['nav', 'footer', 'aside']) or a.has_attr('download'):
+    tables = []
+    for table in section.find_all('table'):
+        title = table.find_previous(re.compile(r'^h[1-6]$'))
+        if heading and (not title or heading.casefold() not in title.get_text(' ', strip=True).casefold()):
             continue
+        tables.extend(table.select('td'))
+    cells = []
+    for cell in tables:
+        cells.extend(a['href'] for a in cell.find_all('a', href=True) if not a.has_attr('download'))
+        cells.extend(match.group().rstrip('.,);]') for match in TEXT_LINK.finditer(cell.get_text(' ', strip=True)))
+    candidates = cells
+    if not cells and not heading:
+        candidates = [a['href'] for a in section.find_all('a', href=True)
+                      if not a.find_parent(['nav', 'footer', 'aside']) and not a.has_attr('download')]
+    for raw in candidates:
         try:
-            link = normalize_url(urljoin(final, a['href']))
+            link = normalize_url(urljoin(final, raw))
             if publisher(public_host(link)) == root:
                 continue
         except ValueError:
@@ -119,6 +139,19 @@ def inspect_page(url):
     return evidence, section, final
 
 
+def reviewed_price(row):
+    url = row['url']
+    parsed = urlsplit(url)
+    if parsed.path not in ('', '/') or parsed.query or not 0 <= (date.today() - REVIEWED_ON).days <= 90:
+        return row
+    saved = PRICE_REVIEWS.get(public_host(url))
+    if saved is None:
+        return row
+    status, source, summary = saved
+    return dict(row, status=status, evidence=[{'source': source, 'quote': summary}],
+                message=f'Publisher terms verified {REVIEWED_ON.isoformat()}.')
+
+
 def check_price(value):
     row = {'input': value, 'status': 'Unknown', 'evidence': []}
     try:
@@ -129,9 +162,9 @@ def check_price(value):
     try:
         evidence, page, final = inspect_page(url)
         if publisher(public_host(final)) != publisher(public_host(url)):
-            return dict(row, message='The page redirected to a different website.')
+            return reviewed_price(dict(row, message='The page redirected to a different website.'))
     except (RequestException, ValueError):
-        return dict(row, message='The page is inaccessible or its pricing could not be read.')
+        return reviewed_price(dict(row, message='The page is inaccessible or its pricing could not be read.'))
 
     if not (evidence.get('required') or (evidence.get('free') and evidence.get('upgrade'))):
         for link in page.find_all('a', href=True):
@@ -163,4 +196,4 @@ def check_price(value):
     if paid := evidence.get('required') or evidence.get('price'):
         return dict(row, status='Paid', evidence=[paid],
                     message='' if 'required' in evidence else 'A paid option is published. A free option could not be confirmed.')
-    return dict(row, message='No clear price or free submission terms were found.')
+    return reviewed_price(dict(row, message='No clear price or free submission terms were found.'))

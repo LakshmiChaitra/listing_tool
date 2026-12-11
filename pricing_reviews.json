@@ -1,0 +1,14 @@
+{
+  "github.com": ["Free", "https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts", "GitHub Free includes a personal account and profile. Use it as a developer identity."],
+  "gravatar.com": ["Free", "https://gravatar.com/?mode=en", "Gravatar offers a free public profile and link-in-bio page."],
+  "tripadvisor.com": ["Free", "https://www.tripadvisor.com/Owners", "Eligible business owners can claim their Tripadvisor listing for free."],
+  "trustpilot.com": ["Free + paid", "https://business.trustpilot.com/pricing", "Businesses can use a free Trustpilot business account. Paid plans add features."],
+  "orcid.org": ["Free", "https://info.orcid.org/researchers/", "Eligible researchers can create a free ORCID record and choose what to make public."],
+  "openstreetmap.org": ["Free", "https://wiki.openstreetmap.org/wiki/Beginners_Guide_1.2.1", "A contributor account is free. Use the profile for genuine mapping participation."],
+  "openlibrary.org": ["Free", "https://openlibrary.org/help/faq/about", "Open Library offers a free reader account with an editable profile."],
+  "ko-fi.com": ["Free + paid", "https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee", "Creators can set up a basic Ko-fi page for free. Gold is optional and transaction fees can apply."],
+  "payhip.com": ["Free + paid", "https://help.payhip.com/article/102-billing-and-upgrading", "Payhip offers a store on its Free Forever plan and optional paid plans. The free plan charges fees on sales."],
+  "webflow.com": ["Free + paid", "https://webflow.com/pricing", "Webflow offers a free Starter site and paid site plans. This is a website publishing option."],
+  "lu.ma": ["Free + paid", "https://help.luma.com/p/scheduling-a-demo", "A basic event page can be created on Luma’s free plan. Luma Plus is optional."],
+  "hashnode.com": ["Free", "https://hashnode.com/", "Hashnode offers a free publishing route for a developer blog."]
+}
