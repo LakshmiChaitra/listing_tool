@@ -20,13 +20,13 @@ Free listings shows an observed link type automatically when a published publish
 
 Link pricing checker
 
-Open Link pricing checker in the sidebar and check the current search results, open a public page with external links, or paste individual links. For a public page it reads linked or plain-text URLs in website tables and checks up to 600 unique links. Enter a table section heading to narrow a long list. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
+Open Link checker in the main navigation and check the current search results, open a public page with external links, or paste individual links. For a public page it reads linked or plain-text URLs in website tables and checks up to 600 unique links. Enter a table section heading to narrow a long list. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
 
-Antops free options in the sidebar shows the publisher-verified free routes from the Antops No Follow Profile Listing table, including free plans with optional paid upgrades.
+Antops free options inside Link checker shows the publisher-verified free routes from the Antops No Follow Profile Listing table, including free plans with optional paid upgrades.
 
 Report history
 
-Free listings shows submission URLs from current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
+Free listings shows submission URLs from current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Select New for Excel in the results Show menu to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
 
 The hosted app records a listing once your browser receives the Excel report. The local app records it when it prepares the report. Future reports skip recorded listing URLs. The app treats common tracking parameters, www, and trailing slashes as variations of the same URL. Distinct submission pages can each appear once. If all listings were exported before, the app shows “No new listings to export.”
 

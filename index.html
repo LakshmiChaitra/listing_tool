@@ -1,4 +1,4 @@
-<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}aside{position:fixed;width:230px;height:100vh;overflow:auto;background:#121e32;padding:28px}main{margin-left:230px;padding:40px}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section,.card{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav button{display:block;width:100%;margin:8px 0;background:transparent;text-align:left}
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}.app-header{background:#121e32;border-bottom:1px solid #293b56}.app-header-inner{max-width:1480px;margin:auto;display:flex;align-items:center;gap:28px;flex-wrap:wrap;padding:14px clamp(18px,4vw,40px)}.app-brand{font-size:18px;font-weight:750}main{max-width:1480px;margin:auto;padding:28px clamp(18px,4vw,40px)}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav{display:flex;flex-wrap:wrap;gap:8px}nav button{background:transparent;padding:8px 13px}
 nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #existing-panel textarea{display:block;margin:10px 0}
 #existing-panel summary{cursor:pointer}
@@ -7,7 +7,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-source-url,#pricing-section{flex:1 1 16rem;max-width:39rem}#pricing-source-form>label{display:block;margin:8px 0 4px}#pricing-source-form{margin:14px 0}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
 .backlink-example{display:block;margin-top:4px}.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
-.review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
+.review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.search-summary{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;color:#aabbd3;margin:18px 0;font-size:13px}.search-summary[hidden]{display:none}.search-summary b{color:#6ee7cf;margin-right:4px}.results-tools,.checker-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}.results-tools label{margin:0}.checker-tools{margin:12px 0}#pricing-paste,#pricing-section-options{margin:10px 0}#pricing-paste summary,#pricing-section-options summary{cursor:pointer}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
 #locations{flex:0 1 340px;min-width:min(100%,240px);border:1px solid #405474;border-radius:8px;background:#0e192b}
 #locations summary{cursor:pointer;padding:12px}#location-selection{font-size:12px}
 .location-menu{padding:0 12px 10px}.location-menu input[type=search]{width:100%;margin:2px 0 6px}
@@ -15,21 +15,13 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 .location-menu label[hidden],.location-menu p[hidden]{display:none}
 #pinned-locations{border-bottom:1px solid #30415a;margin:4px 0}
 .location-menu .place-field{display:block;margin:8px 0}.place-field select{width:100%;margin-top:4px}#country-list{max-height:230px;overflow:auto}
-@media(max-width:800px){aside{position:static;width:auto;height:auto}main{margin:0;padding:18px}.cards{flex-wrap:wrap}}</style><aside><h2>◈ ListingFinder</h2><p>SEO discovery workspace</p><nav aria-label="Listing views">
-<button type="button" data-view="all" onclick="view('all',true)">Free listings</button>
-<button type="button" data-view="checked" onclick="view('checked',true)">Checked pages</button>
-<button type="button" data-view="paid" onclick="view('paid',true)">Paid under $5</button>
-<button type="button" data-view="pricing" onclick="openPricing()">Link pricing checker</button>
-<button type="button" data-view="antops-free" onclick="openAntopsFree()">Antops free options</button>
-<button type="button" data-view="qualified" onclick="view('qualified',true)">Qualified listings</button>
-<button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
-<button type="button" data-view="free" onclick="view('free',true)">Verified listings</button>
-<button type="button" data-view="pending" onclick="view('pending',true)">Pending verification</button>
-<button type="button" data-view="unscored" onclick="view('unscored',true)">Needs scores</button>
-<button type="button" data-view="rejected" onclick="view('rejected',true)">Rejected</button>
-<button type="button" data-view="metrics" onclick="view('metrics',true)">SEO analysis</button>
-<button type="button" data-view="existing" onclick="openExistingSites()">Existing listings</button>
-</nav></aside><main><div id="discovery-view"><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Find free submission pages for business listings, articles, PDFs, and other content.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="Business Listing">Business Listing</option></select></label>
+@media(max-width:600px){.app-header-inner{gap:12px}main{padding-top:18px}h1{font-size:29px}.search-summary{gap:8px 14px}}</style>
+<header class="app-header"><div class="app-header-inner">
+<span class="app-brand">ListingFinder</span>
+<nav aria-label="Main navigation">
+<button type="button" data-view="discovery" onclick="view(mode)">Find listings</button>
+<button type="button" data-view="pricing" onclick="openPricing()">Link checker</button>
+</nav></div></header><main><div id="discovery-view"><h1>Find listings</h1><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="Business Listing">Business Listing</option></select></label>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -57,10 +49,29 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" onclick="saveExisting()">Save existing sites</button>
 <label>Add sites from a CSV or TXT file <input type="file" id="existing-file" accept=".csv,.txt,text/csv,text/plain"></label>
 <p id="existing-status" role="status"></p>
-</details><p id="status" role="status">Ready to search.</p></section><div class="cards"><div class="card">Search pages checked<b id="checked">—</b><button id="checked-link" type="button" onclick="view('checked',true)" hidden>View checked pages</button></div><div class="card">Free listings found<b id="free-count">—</b></div><div class="card">Meet SEO cutoffs<b id="count">—</b></div><div class="card">Excluded domains<b id="dupes">—</b></div></div><section id="results">
+</details><p id="status" role="status">Ready to search.</p></section><div class="search-summary" id="search-summary" hidden>
+<span><b id="free-count">—</b> Free listings</span>
+<span><b id="count">—</b> Meet SEO cutoffs</span>
+<span><b id="checked">—</b> Pages checked</span>
+<span><b id="dupes">—</b> Excluded domains</span>
+</div><section id="results">
 <h2 id="heading">Free listings</h2><p id="guide"></p><p id="quality-status" role="status" hidden></p>
+<div class="results-tools">
+<label for="result-view">Show <select id="result-view">
+<option value="all">Free listings</option>
+<option value="paid">Paid under $5</option>
+<option value="checked">Checked pages</option>
+<option value="qualified">Qualified listings</option>
+<option value="new">New for Excel</option>
+<option value="free">Verified listings</option>
+<option value="pending">Pending verification</option>
+<option value="unscored">Needs scores</option>
+<option value="rejected">Rejected</option>
+<option value="metrics">SEO analysis</option>
+</select></label>
 <button id="copy-links" type="button" onclick="copySubmissionUrls()" hidden>Copy all submission URLs</button>
 <button id="export" onclick="download()">Export new listings to Excel</button>
+</div>
 <p id="free-thresholds">Qualified listings and Excel require DA 20+ · Spam Score normally 10% or below. PA is optional.</p>
 <p id="sort-order" hidden>Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.</p>
 <p id="copy-status" role="status" hidden></p><p id="exportstatus" role="status"></p>
@@ -68,27 +79,33 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 </section></div>
 <section id="pricing-view" aria-labelledby="pricing-heading" hidden>
 <h1 id="pricing-heading" tabindex="-1">Link pricing checker</h1>
-<p>Check the links in your search results, or open a public page and check the external links listed in its content.</p>
+<div class="checker-tools">
 <button type="button" id="pricing-current">Check search results</button>
+<button type="button" onclick="openAntopsFree()">Antops free options</button>
+</div>
 <form id="pricing-source-form">
 <label for="pricing-source-url">Page with links</label>
 <div class="pricing-toolbar">
 <input id="pricing-source-url" type="text" inputmode="url" required placeholder="https://example.com/directory-list">
-</div>
-<label for="pricing-section">Table section (optional)</label>
-<div class="pricing-toolbar">
-<input id="pricing-section" type="text" placeholder="No Follow Profile Listing" maxlength="120">
 <button type="submit" id="pricing-source-go">Open page and check links</button>
 </div>
+<details id="pricing-section-options">
+<summary>Choose a table section</summary>
+<label for="pricing-section">Table heading</label>
+<input id="pricing-section" type="text" placeholder="No Follow Profile Listing" maxlength="120">
+</details>
 </form>
+<details id="pricing-paste">
+<summary>Paste individual links</summary>
 <form id="pricing-form">
-<label for="pricing-links">Or paste links, one per line</label>
+<label for="pricing-links">Links, one per line</label>
 <textarea id="pricing-links" rows="6" required placeholder="https://example.com/add-your-business"></textarea>
 <div class="pricing-toolbar">
 <button type="submit" id="pricing-go">Check link pricing</button>
-<label for="pricing-filter" id="pricing-filter-label" hidden>Show <select id="pricing-filter" aria-label="Filter by price status"><option value="">All results</option><option>Free</option><option>Paid</option><option>Free + paid</option><option>Unknown</option></select></label>
 </div>
 </form>
+</details>
+<label for="pricing-filter" id="pricing-filter-label" hidden>Show <select id="pricing-filter" aria-label="Filter by price status"><option value="">All results</option><option>Free</option><option>Paid</option><option>Free + paid</option><option>Unknown</option></select></label>
 <p id="pricing-status" role="status"></p>
 <div class="scroll"><table id="pricing-table" aria-label="Link pricing results" hidden>
 <thead><tr><th scope="col">Link</th><th scope="col">Pricing</th><th scope="col">Publisher evidence</th></tr></thead>
@@ -97,6 +114,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 </section>
 <section id="antops-free-view" aria-labelledby="antops-free-heading" hidden>
 <h1 id="antops-free-heading" tabindex="-1">Antops free options</h1>
+<div class="checker-tools"><button type="button" onclick="openPricing()">Back to link checker</button></div>
 <p>Sites with a verified free option in the <a href="https://antops.com/high-da-pa-profile-creation-sites-2026-powered-by-antops-technologies/" target="_blank" rel="noopener noreferrer">Antops No Follow Profile Listing table</a>. The free option depends on what you want to publish.</p>
 <p id="antops-free-status" role="status"></p>
 <div class="scroll"><table id="antops-free-table" aria-label="Verified free Antops options" hidden>
@@ -147,7 +165,8 @@ function view(name,jump=false){
 showDiscovery();
 if(mode!==name)$('copy-status').textContent='';
 mode=name;
-highlightView(name);
+highlightView('discovery');
+$('result-view').value=name;
 $('heading').textContent=views[name][0];
 $('guide').textContent=views[name][1];
 render();
@@ -165,7 +184,7 @@ async function openAntopsFree(){
 $('discovery-view').hidden=true;
 $('pricing-view').hidden=true;
 $('antops-free-view').hidden=false;
-highlightView('antops-free');
+highlightView('pricing');
 $('antops-free-heading').focus();
 if(antopsFreeLoaded||antopsFreeLoading)return;
 antopsFreeLoading=true;
@@ -332,7 +351,7 @@ state.hidden=!message;
 state.textContent=message;
 const checkedView=mode==='checked';
 const showCopy=(mode==='all'||checkedView)&&visible.length>0;
-$('checked-link').hidden=!searched;
+$('search-summary').hidden=!searched&&!rows.length&&!paidRows.length;
 $('copy-links').hidden=!showCopy;
 $('copy-links').textContent=checkedView?'Copy checked page URLs':'Copy all submission URLs';
 $('copy-status').hidden=!showCopy||!$('copy-status').textContent;
@@ -651,14 +670,6 @@ function syncExistingPanel(){
 $('exclude').value=[...existingSites].join('\n');
 $('existing-count').textContent=existingSites.size?existingSites.size+' saved':'';
 }
-function openExistingSites(){
-showDiscovery();
-const panel=$('existing-panel');
-panel.open=true;
-highlightView('existing');
-$('exclude').focus({preventScroll:true});
-panel.scrollIntoView({block:'center'});
-}
 async function saveExisting(extra=''){
 const status=$('existing-status');
 try{
@@ -782,6 +793,7 @@ existingSites=new Set(browserHistory.existingSites());confirmedListings=new Set(
 syncExistingPanel();
 }catch(error){$('existing-status').textContent=error.message}
 $('existing-file').addEventListener('change',addExistingFile);
+$('result-view').addEventListener('change',event=>view(event.target.value));
 loadCountries();
 if(new URLSearchParams(location.search).get('view')==='antops-free')openAntopsFree();
 else view('all')</script></html>
