@@ -22,6 +22,7 @@ from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGI
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from pricing import MAX_LINKS, antops_free_options, check_price, discover_links
+from existing_import import MAX_IMPORT_BYTES, import_hosts
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -117,7 +118,8 @@ def require_password():
 
 @app.before_request
 def reserve_public_network_slot():
-    if PUBLIC and request.endpoint in ('search', 'backlink_type', 'check_pricing', 'pricing_page_links'):
+    if PUBLIC and request.endpoint in ('search', 'backlink_type', 'check_pricing', 'pricing_page_links',
+                                       'existing_site_import'):
         if not public_network_slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
         g.public_network_slot = True
@@ -173,6 +175,18 @@ def existing_sites():
     payload = request.get_json(silent=True)
     try:
         return jsonify(domains=sorted(website_domains(payload.get('hosts') if isinstance(payload, dict) else None)))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+
+@app.post('/existing-site-import')
+def existing_site_import():
+    upload = request.files.get('file')
+    if upload is None or not upload.filename:
+        return jsonify(error='Choose an Excel (.xlsx) or PDF (.pdf) file.'), 400
+    try:
+        hosts = import_hosts(upload.filename, upload.stream.read(MAX_IMPORT_BYTES + 1))
+        return jsonify(hosts=hosts)
     except ValueError as error:
         return jsonify(error=str(error)), 400
 

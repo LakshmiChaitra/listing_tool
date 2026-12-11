@@ -2,14 +2,14 @@ Double-click Start.command on macOS, or run bash Start.command from Terminal. Th
 
 Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Select Global to include worldwide business directories. PDF and Article Submission also show reviewed worldwide publishing platforms. They remain Pending until independent metrics and confirmation are imported.
 
-DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or add a CSV or TXT list. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
+DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or upload an Excel (.xlsx), PDF, CSV or TXT list. Excel and PDF imports read website addresses and clickable links, then add their domains to the exclusion list. Scanned PDFs need selectable text or clickable links. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
 
 DA, PA and Spam Score workflow
 
 1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings. Select USA to choose a state or city, or select UAE to choose a city. Leave the city field at All cities for a wider search.
 2. Select a Submission type to target one of the 11 supported methods. Business Listing is the default and finds directories with a company submission route.
-3. Open SEO analysis or Qualified listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
-4. Qualified listings and Excel exports require DA 20+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. PA is optional and remains visible where available. Use Needs scores or Rejected to review other links.
+3. Open Free listings or Qualified listings to see scores. Hover over a score to see the source, date and PA target. “(home)” means the score applies to the directory's homepage.
+4. Qualified listings and Excel exports require DA 20+ and Spam Score of 10% or lower, unless a higher Spam Score has documented trust evidence. PA is optional and remains visible where available. Free listings shows the SEO quality and review status for each result.
 5. Review the submission route, the free option and eligibility. Record those checks with Confirm free & eligible. This confirmation is saved in the browser.
 6. Open Paid under $5 to see publisher-reviewed paid options below US$5 per charge. Each row shows its billing period and pricing source.
 7. Click Export new listings to Excel to download new listings from the current search. Sheet1 and Authority metrics include every new listing, with review status, provider and PA scope available in Authority metrics.
@@ -34,7 +34,7 @@ Download history is stored locally and persists across searches and restarts.
 
 Hosted setup
 
-Deploy render.yaml from this repository's main branch on Render. The Blueprint uses a public free service in Singapore. Visitors can open the HTTPS URL directly. Public searches show the bundled authority scores where available. The existing-sites uploader reads website addresses from CSV or TXT.
+Deploy render.yaml from this repository's main branch on Render. The Blueprint uses a public free service in Singapore. Visitors can open the HTTPS URL directly. Public searches show the bundled authority scores where available. The existing-sites uploader reads website addresses from XLSX, PDF, CSV or TXT.
 
 The hosted app keeps its URL when Render sleeps. Allow about a minute for the first request after inactivity. The free deployment stores previous search results, imported scores and Excel download history in this browser. They survive app redeploys and browser restarts. Use the same browser and website URL to retain them. Clearing site data or using another browser starts a new history.
 
