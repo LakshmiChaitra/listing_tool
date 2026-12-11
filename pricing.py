@@ -1,0 +1,142 @@
+"""Read public publisher pricing for links a user supplies."""
+import re
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
+from bs4 import BeautifulSoup
+from requests import RequestException
+
+from backlinks import public_host, publisher
+from public_web import fetch_document
+
+MAX_LINKS = 8
+PLACEMENT = (r'(?:business |company |directory |public |basic |standard |starter |website |blog )*'
+             r'(?:listings?|submissions?|publishing|uploads?|(?:business |company )profiles?|classified ads?)')
+PRICE = (r'(?:(?:US\$|CA\$|A\$|\$|₹|€|£|USD|AED|QAR|SAR|INR|EUR|GBP)\s*[0-9][0-9,.]*'
+         r'|[0-9][0-9,.]*\s*(?:USD|AED|QAR|SAR|INR|EUR|GBP)\b)')
+FREE = re.compile(
+    rf'\b(?:free\s+{PLACEMENT}\b'
+    rf'|{PLACEMENT}\s+(?:is |are )?(?:100% )?(?:free\b(?!\s+(?:trial|for the first))|at no (?:cost|charge))'
+    r'|(?:add|list|claim|submit|register|publish|upload)\s+(?:your |a |an |the )?'
+    r'(?:business|company|website|site|blog|article|press release|pdf|image|photos?|listing|ad)'
+    r'(?:\s+(?:listing|profile))?\s+(?:for free|free of charge|at no (?:cost|charge))'
+    r'|no\s+(?:business listing|listing|submission|posting|upload) fees?)\b'
+    r'|(?:basic|starter|standard)\s+(?:plan )?(?:is )?free if you (?:add|submit|publish) (?:it|(?:your|the) (?:business|listing|article))'
+    r'|(?:أضف|اضف|إضافة|أدرج|سجل|إدراج)\s+(?:شركتك|شركة|نشاطك|عملك)\s*(?:مجانا|مجانًا|مجاناً|بدون رسوم)', re.I
+)
+REQUIRED = re.compile(
+    rf"\b(?:only paid\s+{PLACEMENT}|{PLACEMENT}\s+(?:are |is )?(?:paid only|not free)"
+    rf"|no free\s+{PLACEMENT}|(?:payment|paid (?:plan|membership))\s+(?:is )?required\s+"
+    r"(?:to (?:list|submit|post|publish|upload)|for (?:listings?|submissions?|publishing|uploads?))"
+    rf"|is {PLACEMENT} free[^?]{{0,70}}\?\s*(?:pricing\s+)?it (?:isn't|is not) free)\b", re.I
+)
+PAID_OFFER = re.compile(
+    rf'\b(?:{PLACEMENT}\b\s*(?:fee|price|costs?|starts? (?:at|from)|fees? (?:is|are)|from)?'
+    rf'\s*[:–—-]?\s*{PRICE}|paid (?:listing )?plans? starts? (?:at|from)\s*{PRICE}'
+    rf'|pay (?:a )?(?:one-time |annual |monthly )?{PRICE}\s*(?:fee )?for (?:an? |the )?'
+    rf'(?:verified |premium )?{PLACEMENT})', re.I
+)
+PRICING_LINK = re.compile(
+    r'^(?:(?:business |listing |submission )?(?:pricing|plans|packages|fees)|plans (?:and|&) pricing|view (?:pricing|plans))$', re.I
+)
+OPTIONAL_PLAN = re.compile(r'\b(?:featured|premium|promoted|sponsored|upgrade|advertising)\b', re.I)
+INACTIVE_FREE = re.compile(
+    r'\b(?:free trial|for the first \d+|for \d+ (?:days?|months?)|formerly free'
+    r'|free(?: [\w-]+){1,6} (?:ended|was discontinued|is no longer available))\b', re.I
+)
+
+
+def normalize_url(value):
+    url = value.strip()
+    if '://' not in url:
+        url = 'https://' + url
+    parsed = urlsplit(url)
+    host = public_host(url)
+    if '.' not in host:
+        raise ValueError('Enter a public website address.')
+    return urlunsplit(parsed._replace(fragment=''))
+
+
+def context(match, text):
+    start = max(0, match.start() - 45)
+    end = min(len(text), match.end() + 85)
+    return ('…' if start else '') + text[start:end] + ('…' if end < len(text) else '')
+
+
+def positive_price(match):
+    return bool(re.search(r'[1-9]', re.search(PRICE, match.group(), re.I).group()))
+
+
+def inspect_page(url):
+    payload, final, headers = fetch_document(url, complete_html=True)
+    page = BeautifulSoup(payload, 'html.parser', from_encoding=headers.get_content_charset())
+    section = page.find('main') or page.body or page
+    for tag in section.select('script, style, template, noscript, [hidden]'):
+        tag.decompose()
+    contents = ' '.join(section.stripped_strings)
+    required = REQUIRED.search(contents)
+    free = next((match for match in FREE.finditer(contents)
+                 if not re.search(r'\b(?:no|not|never|formerly|discontinued)\s+(?:an?\s+)?$', contents[max(0, match.start()-28):match.start()], re.I)
+                 and not re.match(r'\s*(?:\?|,? or how)', contents[match.end():], re.I)
+                 and not INACTIVE_FREE.search(contents[match.start():match.end()+92].split('. ')[0])
+                 and not (required and required.start() <= match.start() < required.end())), None)
+    offers = [match for match in PAID_OFFER.finditer(contents)
+              if not re.search(r'\b(?:no|waived|discount off|save)\s*$', contents[max(0, match.start()-24):match.start()], re.I)]
+    # A zero-priced listing is free only when the page states the price for the listing itself.
+    zero = next((match for match in offers if not positive_price(match)
+                 and re.match(PLACEMENT, match.group(), re.I)
+                 and not INACTIVE_FREE.search(contents[match.start():match.end()+40])), None)
+    free = free or zero
+    offers = [match for match in offers if positive_price(match)]
+    price = next((match for match in offers if not OPTIONAL_PLAN.search(
+        contents[max(0, match.start()-12):match.end()])), None)
+    upgrade = next(iter(offers), None)
+    evidence = {kind: {'quote': context(match, contents), 'source': final}
+                for kind, match in (('free', free), ('required', required), ('price', price), ('upgrade', upgrade)) if match}
+    return evidence, section, final
+
+
+def check_price(value):
+    row = {'input': value, 'status': 'Unknown', 'evidence': []}
+    try:
+        url = normalize_url(value)
+    except ValueError:
+        return dict(row, message='Enter a valid public HTTP or HTTPS URL.')
+    row['url'] = url
+    try:
+        evidence, page, final = inspect_page(url)
+        if publisher(public_host(final)) != publisher(public_host(url)):
+            return dict(row, message='The page redirected to a different website.')
+    except (RequestException, ValueError):
+        return dict(row, message='The page is inaccessible or its pricing could not be read.')
+
+    if not (evidence.get('required') or (evidence.get('free') and evidence.get('upgrade'))):
+        for link in page.find_all('a', href=True):
+            if not PRICING_LINK.fullmatch(link.get_text(' ', strip=True)):
+                continue
+            try:
+                pricing_url = normalize_url(urljoin(final, link['href']))
+                if pricing_url in (url, final) or publisher(public_host(pricing_url)) != publisher(public_host(final)):
+                    continue
+            except ValueError:
+                continue
+            try:
+                extra, _, pricing_final = inspect_page(pricing_url)
+                if publisher(public_host(pricing_final)) == publisher(public_host(final)):
+                    evidence = extra | evidence
+            except (RequestException, ValueError):
+                pass
+            break
+
+    if evidence.get('required') and evidence.get('free'):
+        return dict(row, message='The publisher shows conflicting free and required-payment terms.',
+                    evidence=[evidence['free'], evidence['required']])
+    if evidence.get('free'):
+        details = [evidence['free']]
+        if evidence.get('upgrade'):
+            details.append(evidence['upgrade'])
+            return dict(row, status='Free + paid', evidence=details)
+        return dict(row, status='Free', evidence=details)
+    if paid := evidence.get('required') or evidence.get('price'):
+        return dict(row, status='Paid', evidence=[paid],
+                    message='' if 'required' in evidence else 'A paid option is published. A free option could not be confirmed.')
+    return dict(row, message='No clear price or free submission terms were found.')

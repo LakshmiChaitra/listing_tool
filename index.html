@@ -4,6 +4,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
 #guide{max-width:70ch}
+#pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
 .backlink-example{display:block;margin-top:4px}.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
 .review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
@@ -18,6 +19,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" data-view="all" onclick="view('all',true)">Free listings</button>
 <button type="button" data-view="checked" onclick="view('checked',true)">Checked pages</button>
 <button type="button" data-view="paid" onclick="view('paid',true)">Paid under $5</button>
+<button type="button" data-view="pricing" onclick="openPricing()">Link pricing checker</button>
 <button type="button" data-view="qualified" onclick="view('qualified',true)">Qualified listings</button>
 <button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
 <button type="button" data-view="free" onclick="view('free',true)">Verified listings</button>
@@ -26,7 +28,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" data-view="rejected" onclick="view('rejected',true)">Rejected</button>
 <button type="button" data-view="metrics" onclick="view('metrics',true)">SEO analysis</button>
 <button type="button" data-view="existing" onclick="openExistingSites()">Existing listings</button>
-</nav></aside><main><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Find free submission pages for business listings, articles, PDFs, and other content.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="Business Listing">Business Listing</option></select></label>
+</nav></aside><main><div id="discovery-view"><small>WORKSPACE / DISCOVERY</small><h1>Find your next listing.</h1><p>Find free submission pages for business listings, articles, PDFs, and other content.</p><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="Business Listing">Business Listing</option></select></label>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -62,8 +64,26 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <p id="sort-order" hidden>Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.</p>
 <p id="copy-status" role="status" hidden></p><p id="exportstatus" role="status"></p>
 <div class="scroll"><table id="table" hidden></table></div>
+</section></div>
+<section id="pricing-view" aria-labelledby="pricing-heading" hidden>
+<h1 id="pricing-heading" tabindex="-1">Link pricing checker</h1>
+<p>Paste up to 8 listing or pricing links, one per line. Each result shows the publisher’s evidence when available.</p>
+<form id="pricing-form">
+<label for="pricing-links">Links to check</label>
+<textarea id="pricing-links" rows="6" required placeholder="https://example.com/add-your-business"></textarea>
+<div class="pricing-toolbar">
+<button type="submit" id="pricing-go">Check link pricing</button>
+<label for="pricing-filter" id="pricing-filter-label" hidden>Show <select id="pricing-filter" aria-label="Filter by price status"><option value="">All results</option><option>Free</option><option>Paid</option><option>Free + paid</option><option>Unknown</option></select></label>
+</div>
+</form>
+<p id="pricing-status" role="status"></p>
+<div class="scroll"><table id="pricing-table" aria-label="Link pricing results" hidden>
+<thead><tr><th scope="col">Link</th><th scope="col">Pricing</th><th scope="col">Publisher evidence</th></tr></thead>
+<tbody id="pricing-body"></tbody>
+</table></div>
 </section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
+let pricingRows=[];
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
 const businessLinkExamples={
@@ -89,7 +109,18 @@ for(const button of document.querySelectorAll('nav [data-view]')){
 if(button.dataset.view===name)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
 }
 }
+function openPricing(){
+$('discovery-view').hidden=true;
+$('pricing-view').hidden=false;
+highlightView('pricing');
+$('pricing-heading').focus();
+}
+function showDiscovery(){
+$('pricing-view').hidden=true;
+$('discovery-view').hidden=false;
+}
 function view(name,jump=false){
+showDiscovery();
 if(mode!==name)$('copy-status').textContent='';
 mode=name;
 highlightView(name);
@@ -98,6 +129,64 @@ $('guide').textContent=views[name][1];
 render();
 if(jump)$('results').scrollIntoView({block:'start'});
 }
+function pricingLink(url,label){
+const link=document.createElement('a');
+link.href=url;
+link.textContent=label;
+link.target='_blank';
+link.rel='noopener noreferrer';
+return link;
+}
+function renderPricing(){
+const body=$('pricing-body'),filter=$('pricing-filter').value;
+body.replaceChildren();
+for(const result of pricingRows.filter(row=>!filter||row.status===filter)){
+const tr=body.insertRow();
+const input=tr.insertCell();
+if(result.url){
+const link=pricingLink(result.url,result.input);
+link.className='submission-link';
+input.append(link);
+}else input.textContent=result.input;
+tr.insertCell().textContent=result.status;
+const proof=tr.insertCell();
+if(result.message)proof.textContent=result.message;
+for(const item of result.evidence){
+const cited=document.createElement('p');
+cited.className='pricing-evidence';
+cited.append(item.quote+' ',pricingLink(item.source,'Publisher source'));
+proof.append(cited);
+}
+}
+if(!body.rows.length&&pricingRows.length){
+const cell=body.insertRow().insertCell();
+cell.colSpan=3;
+cell.textContent='No results match this filter.';
+}
+$('pricing-table').hidden=!pricingRows.length;
+$('pricing-filter-label').hidden=!pricingRows.length;
+}
+async function runPricing(event){
+event.preventDefault();
+const links=[...new Set($('pricing-links').value.split(/\r?\n/).map(link=>link.trim()).filter(Boolean))];
+const status=$('pricing-status'),button=$('pricing-go');
+if(!links.length||links.length>8){status.textContent='Enter 1 to 8 links, one per line.';return}
+button.disabled=true;
+status.textContent='Checking publisher pages…';
+try{
+const result=await fetch('/check-pricing',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({links})});
+const data=await result.json();
+if(!result.ok)throw Error(data.error||'Could not check link pricing.');
+pricingRows=data.rows;
+$('pricing-filter').value='';
+renderPricing();
+status.textContent='Checked '+pricingRows.length+(pricingRows.length===1?' link.':' links.');
+}catch(error){status.textContent=error.message}
+finally{button.disabled=false}
+}
+$('pricing-form').addEventListener('submit',runPricing);
+$('pricing-filter').addEventListener('change',renderPricing);
 function isExisting(row){
 return existingSites.has(row.Website?.toLowerCase());
 }
@@ -476,6 +565,7 @@ $('exclude').value=[...existingSites].join('\n');
 $('existing-count').textContent=existingSites.size?existingSites.size+' saved':'';
 }
 function openExistingSites(){
+showDiscovery();
 const panel=$('existing-panel');
 panel.open=true;
 highlightView('existing');

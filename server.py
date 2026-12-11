@@ -21,6 +21,7 @@ from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGI
                     domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
+from pricing import MAX_LINKS, check_price
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -116,7 +117,7 @@ def require_password():
 
 @app.before_request
 def reserve_public_network_slot():
-    if PUBLIC and request.endpoint in ('search', 'backlink_type'):
+    if PUBLIC and request.endpoint in ('search', 'backlink_type', 'check_pricing'):
         if not public_network_slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
         g.public_network_slot = True
@@ -392,6 +393,29 @@ def search():
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+@app.post('/check-pricing')
+def check_pricing():
+    payload = request.get_json(silent=True)
+    links = payload.get('links') if isinstance(payload, dict) else None
+    if not isinstance(links, list) or not 1 <= len(links) <= MAX_LINKS or any(
+        not isinstance(link, str) or not 0 < len(link.strip()) <= 2048 for link in links
+    ):
+        return jsonify(error=f'Provide 1 to {MAX_LINKS} valid links, one per line.'), 400
+
+    unique = list(dict.fromkeys(link.strip() for link in links))
+    tasks = [public_page_pool.submit(check_price, link) for link in unique]
+    finished, _ = wait(tasks, timeout=16)
+    rows = []
+    for link, task in zip(unique, tasks):
+        if task in finished:
+            rows.append(task.result())
+        else:
+            task.cancel()
+            rows.append({'input': link, 'status': 'Unknown', 'evidence': [],
+                         'message': 'The publisher took too long to respond.'})
+    return jsonify(rows=rows)
+
+
 @app.post('/backlink-type')
 def backlink_type():
     data = request.get_json(silent=True)

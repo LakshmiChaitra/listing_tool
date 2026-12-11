@@ -18,6 +18,10 @@ Link type
 
 Free listings shows an observed link type automatically when a published publisher example has been checked recently. The source is labeled Publisher example, and Excel labels sample results separately. Check your own published listing to confirm your specific backlink. Without a verified example or published backlink check, the row shows Unknown. Open Check backlink on the row, enter the published listing URL, and select Check link. The check looks for a direct link to the website you searched for. No Follow includes links marked sponsored or UGC and page-level nofollow directives. Inaccessible pages, missing links and conflicting attributes stay Unknown. The result is saved in this browser and included in Excel.
 
+Link pricing checker
+
+Open Link pricing checker in the sidebar and paste up to eight links, one per line. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
+
 Report history
 
 Free listings shows submission URLs from current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.
