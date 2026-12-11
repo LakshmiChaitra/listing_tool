@@ -1,6 +1,6 @@
 Double-click Start.command on macOS, or run bash Start.command from Terminal. The launcher installs missing Python dependencies and opens the local page when the server is ready. Leave the Terminal window open while using ListingFinder.
 
-Choose a submission category from the tabs beside Find listings and Link checker. Find listings starts with Business Listing.
+Choose a submission category from the tabs beside Find listings and Link checker. Find listings starts with Business Listing. The progress popup reports searches and page checks, then shows the result count. Use Free listings for matching free submission links or Checked pages for every candidate the search attempted to verify.
 
 Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Select Global to include worldwide business directories. PDF and Article Submission also show reviewed worldwide publishing platforms. They remain Pending until independent metrics and confirmation are imported.
 

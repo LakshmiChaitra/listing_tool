@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 from ddgs import DDGS
-from flask import Flask, g, request, jsonify, send_file
+from flask import Flask, Response, g, request, jsonify, send_file, stream_with_context
 from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
@@ -205,7 +205,7 @@ def search_query(task):
     query, region, category, submission_type = task
     try:
         # Searching every available backend can outlast the public request deadline.
-        hits = DDGS(timeout=4).text(query, max_results=8, backend='google,yahoo')
+        hits = DDGS(timeout=4).text(query, max_results=12, backend='google,yahoo,duckduckgo')
     except Exception:
         return [], True
     return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
@@ -225,7 +225,9 @@ def business_queries(region, niche):
     market = 'worldwide' if region == 'Global' else search_market(region)
     queries = [f'{market} business directory add your company',
                f'{market} business directory free listing submit company',
-               f'{market} {niche if niche != "General Business" else "local"} directory claim or submit business']
+               f'{market} {niche if niche != "General Business" else "local"} directory claim or submit business',
+               f'{market} company directory free profile create business account',
+               f'{market} free yellow pages add your business register listing']
     if region == 'Qatar':
         queries.insert(1, 'دليل الشركات قطر أضف شركتك مجانا إدراج شركة')
     elif region == UAE or region in UAE_CITY_REGIONS:
@@ -254,17 +256,12 @@ def search_candidates(search_results, excluded, reviewed, business):
                 duplicates.add(key)
                 continue
             if key:
-                candidates.setdefault((page, region), ((link, region, category, kind), (key, region)))
-    hits = candidates.values()
-    if not business:
-        return [hit for hit, _ in hits], duplicates
+                candidates.setdefault((page, region), hit)
+    ordered = list(candidates.values())
+    if business:
+        ordered.sort(key=lambda hit: not ACTION_PATH.search(urlsplit(hit[0]).path))
+    return ordered, duplicates
 
-    domains, links = {}, []
-    for hit, domain_region in sorted(hits, key=lambda entry: not ACTION_PATH.search(urlsplit(entry[0][0]).path)):
-        if domains.get(domain_region, 0) < 2:
-            links.append(hit)
-            domains[domain_region] = domains.get(domain_region, 0) + 1
-    return links, duplicates
 
 
 def preview_rows(rows):
@@ -276,7 +273,74 @@ def preview_rows(rows):
 
 
 def check_candidate(candidate):
-    return candidate, verify(candidate)
+    try:
+        return candidate, verify(candidate)
+    except (RequestException, ValueError):
+        return candidate, None
+
+
+def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_type,
+                     site, regions, selected_industry, industry, notice):
+    search_results = []
+    failed_queries = 0
+    yield {'stage': 'searching', 'completed': 0, 'total': len(tasks)}
+    for offset in range(0, len(tasks), 8):
+        batch = tasks[offset:offset + 8]
+        results, timed_out = public_results(public_search_pool, search_query, batch, timeout=12)
+        search_results.extend(results)
+        failed_queries += timed_out + sum(failed for _, failed in results)
+        yield {'stage': 'searching', 'completed': offset + len(batch), 'total': len(tasks)}
+
+    candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
+                                               submission_type == BUSINESS_LISTING)
+    unchecked = 0
+    rows = {}
+    checked_pages = []
+    yield {'stage': 'checking', 'completed': 0, 'total': len(candidates)}
+    for offset in range(0, len(candidates), 10):
+        batch = candidates[offset:offset + 10]
+        found, timed_out = public_results(public_page_pool, check_candidate, batch, timeout=20)
+        unchecked += timed_out
+        verified = dict(found)
+        for candidate in batch:
+            link, region, _, _ = candidate
+            row = verified.get(candidate)
+            if candidate not in verified:
+                outcome = 'Check timed out'
+            elif not row:
+                outcome = 'Free submission unconfirmed'
+            elif row['Website'] in excluded:
+                outcome = 'Excluded domain'
+                duplicates.add(row['Website'])
+            else:
+                outcome = 'Free submission found'
+                rows.setdefault(listing_key(row['Submission URL']), row)
+            checked_pages.append({'Page URL': link, 'Search region': region, 'Outcome': outcome})
+        yield {'stage': 'checking', 'completed': offset + len(batch), 'total': len(candidates)}
+
+    if not BROWSER_HISTORY:
+        remember_discovery(site, f'locations-v2:{selected_industry}:{submission_type}', regions, rows, excluded)
+    discovered_count = len(rows)
+    for row in reviewed_options:
+        key = listing_key(row['Submission URL'])
+        if submission_type == BUSINESS_LISTING:
+            rows[key] = row
+        else:
+            rows.setdefault(key, row)
+    reviewed = len(rows) - discovered_count
+    if PUBLIC:
+        results, authority_notice = attach(list(rows.values()), include_saved=False), ''
+    else:
+        results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
+    yield dict(stage='complete', category=industry, rows=preview_rows(results), paid_rows=paid_rows,
+               checked=len(checked_pages), checked_pages=checked_pages, unchecked=unchecked, deferred=0,
+               duplicates=len(duplicates), failed_queries=failed_queries, total_queries=len(tasks),
+               reviewed=reviewed, notice=notice, authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
+
+
+def stream_discovery(events):
+    for event in events:
+        yield json.dumps(event, separators=(',', ':')) + '\n'
 
 
 @app.post('/search-preview', endpoint='search_preview')
@@ -313,6 +377,7 @@ def search():
         submission_type = submission_type or BUSINESS_LISTING
         site = host_key(url)
         preview_only = request.endpoint == 'search_preview'
+        wants_stream = not preview_only and request.args.get('stream') == '1'
         body, final, notice = '', url, ''
         if industry == 'Auto':
             if site == 'grammarworkout.com':
@@ -353,7 +418,8 @@ def search():
                 topic = '' if niche == 'General Business' else niche
                 terms = SUBMISSION_TYPES[submission_type].split('|')
                 queries = [' '.join(filter(None, (market, topic, terms[0], 'free'))),
-                           ' '.join(filter(None, (market, topic, terms[-1], terms[1])))]
+                           ' '.join(filter(None, (market, topic, terms[-1], terms[1]))),
+                           ' '.join(filter(None, (market, terms[1], 'free submission guidelines')))]
             regional_tasks.append([(query, region, industry, submission_type) for query in queries])
         if submission_type in GLOBAL_SUBMISSION_TYPES and 'Global' not in regions:
             term = SUBMISSION_TYPES[submission_type].split('|')[0]
@@ -361,53 +427,14 @@ def search():
             regional_tasks.append([(query, 'Global', industry, submission_type)])
         tasks = [task for group in zip_longest(*regional_tasks) for task in group if task is not None]
 
-        timed_out = 0
-        if PUBLIC:
-            search_results, timed_out = public_results(public_search_pool, search_query, tasks, timeout=12)
-        else:
-            with ThreadPoolExecutor(max_workers=6) as pool:
-                search_results = list(pool.map(search_query, tasks))
-        failures = timed_out + sum(failed for _, failed in search_results)
-        candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
-                                                   submission_type == BUSINESS_LISTING)
-
-        unchecked = deferred = 0
-        if PUBLIC:
-            # Bound work on the shared deployment while letting winners finish verification.
-            deferred = max(0, len(candidates) - 24)
-            found, unchecked = public_results(public_page_pool, check_candidate, candidates[:24], timeout=18)
-        else:
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                found = list(pool.map(check_candidate, candidates))
-        rows = {}
-        checked_pages = []
-        for (link, region, _, _), row in found:
-            if not row:
-                outcome = 'Free submission unconfirmed'
-            elif row['Website'] in excluded:
-                outcome = 'Excluded domain'
-            else:
-                outcome = 'Free submission found'
-                rows.setdefault(listing_key(row['Submission URL']), row)
-            checked_pages.append({'Page URL': link, 'Search region': region, 'Outcome': outcome})
-        if not BROWSER_HISTORY:
-            remember_discovery(site, f'locations-v2:{selected_industry}:{submission_type}', regions, rows, excluded)
-        discovered_count = len(rows)
-        for row in reviewed_options:
-            if submission_type == BUSINESS_LISTING:
-                rows[listing_key(row['Submission URL'])] = row
-            else:
-                rows.setdefault(listing_key(row['Submission URL']), row)
-        reviewed = len(rows) - discovered_count
-        if PUBLIC:
-            results, authority_notice = attach(list(rows.values()), include_saved=False), ''
-        else:
-            results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
-        return jsonify(category=industry, rows=preview_rows(results), paid_rows=paid_rows,
-                       checked=len(checked_pages), checked_pages=checked_pages, unchecked=unchecked, deferred=deferred,
-                       duplicates=len(duplicates), failed_queries=failures,
-                       total_queries=len(tasks), reviewed=reviewed, notice=notice,
-                       authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
+        events = discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_type,
+                                  site, regions, selected_industry, industry, notice)
+        if wants_stream:
+            return Response(stream_with_context(stream_discovery(events)), mimetype='application/x-ndjson',
+                            headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+        for result in events:
+            if result.pop('stage') == 'complete':
+                return jsonify(result)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
 @app.get('/antops-free-options')

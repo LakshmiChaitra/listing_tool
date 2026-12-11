@@ -5,6 +5,8 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #submission-nav{flex:1 1 24rem}
 #submission-nav button{font-size:13px}
 #pricing-file-form{margin:14px 0}#pricing-file-form>label{display:block;margin-bottom:4px}#pricing-file{max-width:100%}
+.search-popup{position:fixed;z-index:10;right:clamp(12px,3vw,32px);bottom:clamp(12px,3vw,32px);width:min(380px,calc(100% - 24px));padding:16px 18px;border:1px solid #5675a2;border-radius:12px;background:#142239;box-shadow:0 12px 30px #0006}
+.search-popup strong{font-size:17px}.search-popup p{margin:7px 0}.search-popup progress{display:block;width:100%;height:12px;margin-top:10px;accent-color:#6ee7cf}.search-popup [hidden]{display:none}.search-popup button{padding:6px 10px}.search-popup .popup-close{background:transparent}.search-popup .popup-results{margin-top:4px}
 #existing-panel textarea{display:block;margin:10px 0}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
@@ -131,7 +133,17 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <thead><tr><th scope="col">Website</th><th scope="col">Pricing</th><th scope="col">What’s free</th></tr></thead>
 <tbody id="antops-free-body"></tbody>
 </table></div>
-</section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
+</section></main>
+<aside class="search-popup" id="search-popup" aria-label="Listing search progress" hidden>
+<div role="status"><strong id="search-popup-title"></strong>
+<p id="search-popup-text"></p></div>
+<progress id="search-progress" aria-label="Listing search progress"></progress>
+<div class="checker-tools" id="search-popup-actions" hidden>
+<button type="button" class="popup-results" id="popup-results">View results</button>
+<button type="button" class="popup-close" id="popup-close">Dismiss</button>
+</div>
+</aside>
+<script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingUploadInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
 let activeSearch=null,submissionTab='';
@@ -166,6 +178,7 @@ submissionTab=type;
 $('discovery-heading').textContent=type||'Find listings';
 if(submissionType()===previous){view(mode);return}
 if(activeSearch){activeSearch.abort();activeSearch=null;$('go').disabled=false}
+$('search-popup').hidden=true;
 clearSearchResults();
 $('status').textContent='Ready to search.';
 view('all');
@@ -358,7 +371,7 @@ new:eligible.filter(row=>!row.downloaded),
 }[mode];
 let message='';
 if(!searched&&!rows.length&&!paidRows.length){
-message='Enter a website and click Find listings to use this view.';
+message=activeSearch?'Searching for listing sites…':'Enter a website and click Find listings to use this view.';
 }else if(!visible.length){
 message={
 all:'No matching free submission pages found. Try another location or industry.',
@@ -432,6 +445,56 @@ for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—'
 $('exportstatus').textContent='';
 $('copy-status').textContent='';
 }
+function showSearchProgress(event){
+const progress=$('search-progress');
+const label=event.stage==='searching'?'Searching for listing sites':'Checking submission pages';
+$('search-popup-title').textContent='Finding listings…';
+$('search-popup-text').textContent=event.total?label+' ('+event.completed+' of '+event.total+')':label+'…';
+if(event.total){progress.max=event.total;progress.value=event.completed}
+else progress.removeAttribute('value');
+progress.hidden=false;
+$('search-popup-actions').hidden=true;
+$('search-popup').hidden=false;
+}
+function showSearchOutcome(title,message){
+$('search-popup-title').textContent=title;
+$('search-popup-text').textContent=message;
+$('search-progress').hidden=true;
+$('popup-results').hidden=!rows.length&&!paidRows.length&&!checkedPages.length;
+$('search-popup-actions').hidden=false;
+$('search-popup').hidden=false;
+}
+$('popup-close').addEventListener('click',()=>{$('search-popup').hidden=true});
+$('popup-results').addEventListener('click',()=>{
+$('search-popup').hidden=true;
+view(rows.length?'all':paidRows.length?'paid':'checked',true);
+});
+async function readDiscovery(response,onProgress){
+if(!response.ok){
+const error=await response.json().catch(()=>null);
+throw Error(error?.error||'Live search is temporarily unavailable.');
+}
+if(!response.headers.get('Content-Type')?.includes('application/x-ndjson'))return response.json();
+const reader=response.body.getReader();
+const decoder=new TextDecoder();
+let buffer='';
+try{
+while(true){
+const {done,value}=await reader.read();
+if(done)break;
+buffer+=decoder.decode(value,{stream:true});
+const lines=buffer.split('\n');
+buffer=lines.pop();
+for(const line of lines){
+if(!line)continue;
+const event=JSON.parse(line);
+if(event.stage==='complete')return event;
+onProgress(event);
+}
+}
+}finally{reader.releaseLock()}
+throw Error('The live search ended before results were ready.');
+}
 async function run(){
 if(existingUploadInProgress){$('status').textContent='Wait for the existing-list upload to finish.';return}
 const regions=selectedLocations();
@@ -451,7 +514,13 @@ const criteria={url:$('url').value.trim(),industry:$('industry').value,submissio
 regions,exclude:'',existing_sites:savedDomains};
 activeWebsite=criteria.url;
 $('status').textContent='Searching and checking listing pages…';
-const timer=setTimeout(()=>controller.abort(),40000);
+showSearchProgress({stage:'searching'});
+let timer;
+function waitForProgress(){
+clearTimeout(timer);
+timer=setTimeout(()=>controller.abort(),45000);
+}
+waitForProgress();
 let waitingForLive=true;
 try{
 if(useBrowserHistory){
@@ -481,11 +550,14 @@ $('status').textContent='Showing reviewed options while checking for more listin
 render();
 }).catch(()=>{});
 }
-const response=await fetch('/search',options);
-const result=await response.json().catch(()=>null);
+const response=await fetch('/search?stream=1',options);
+const result=await readDiscovery(response,event=>{
+if(activeSearch!==controller)return;
+waitForProgress();
+showSearchProgress(event);
+});
 waitingForLive=false;
 if(activeSearch!==controller)return;
-if(!response.ok||!result)throw Error(result?.error||'Live search is temporarily unavailable.');
 const messages=['Industry: '+result.category,result.notice];
 rows=result.rows;
 paidRows=result.paid_rows??[];
@@ -505,15 +577,20 @@ $('dupes').textContent=result.duplicates;
 if(result.failed_queries===result.total_queries)messages.push('Live search is unavailable.');
 else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries did not finish.');
 if(result.unchecked)messages.push(result.unchecked+' listing pages did not finish verification.');
-if(result.deferred)messages.push(result.deferred+' additional search hits were outside this search’s verification limit.');
 if(result.reviewed)messages.push('Includes '+result.reviewed+' previously reviewed opportunities.');
 
 $('status').textContent=messages.filter(Boolean).join(' · ');
 render();
+const free=rankedListings().length,paid=rankedListings(paidRows).length;
+const summary='Found '+free+' free '+(free===1?'listing':'listings')+
+(paid?' and '+paid+' paid '+(paid===1?'option':'options')+' under $5':'')+'.';
+const incomplete=result.failed_queries||result.unchecked?' Some searches or checks did not finish.':'';
+showSearchOutcome('Here you go!',summary+incomplete);
 }catch(error){
 if(activeSearch!==controller)return;
 const message=error.name==='AbortError'?'Live search took too long.':error.message;
 $('status').textContent=(rows.length||paidRows.length)?message+' The preview is still available.':message;
+showSearchOutcome('Search interrupted',$('status').textContent);
 }finally{
 waitingForLive=false;
 clearTimeout(timer);
