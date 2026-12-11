@@ -1,5 +1,12 @@
 """Translate directory search filters into provider locales and search terms."""
 import re
+from urllib.parse import urljoin, urlsplit
+
+from requests import RequestException
+
+from backlinks import public_host, publisher
+from existing_import import websites_in_text
+from pricing import normalize_url, read_page
 
 LOCALES = {
     'Argentina': 'ar-es', 'Australia': 'au-en', 'Austria': 'at-de', 'Bahrain': 'bh-ar',
@@ -28,6 +35,63 @@ DIRECTORY_SIGNAL = re.compile(
     r'|branchenbuch|annuaire professionnel|bedrijvengids|guia comercial|directorio empresarial'
     r'|دليل (?:الشركات|الأعمال|التجاري)|أضف شركتك|व्यापार निर्देशिका|बिजनेस लिस्टिंग', re.I,
 )
+ROUNDUP_PATH = re.compile(r'listing-sites|citation-sites|business-director(?:ies|y-sites)|directory-sites|citation-checklist', re.I)
+ROUNDUP_SOURCES = {
+    'Qatar': ('https://www.4seohelp.com/qatar-business-listing-sites-list/',),
+    'United Arab Emirates': ('https://oshimtara.com/uae-business-citation-checklist/',),
+    'India': ('https://www.4seohelp.com/india-business-listing-sites-list/',),
+    'USA': ('https://www.brightlocal.com/resources/top-citation-sites/location/usa-free/',),
+}
+NON_DIRECTORY_HOSTS = {'google', 'bing', 'apple', 'facebook', 'instagram', 'youtube', 'linkedin', 'x', 'twitter', 'reddit'}
+MAX_LINKS_PER_ROUNDUP = 36
+
+
+def directory_roundups(regions, candidates):
+    rounds = {}
+    for region in regions:
+        country = region.rsplit(', ', 1)[-1]
+        sources = list(ROUNDUP_SOURCES.get(country, ()))
+        for url, market, _, _ in candidates:
+            if market == region and ROUNDUP_PATH.search(urlsplit(url).path) and url not in sources:
+                sources.append(url)
+                if len(sources) == 2:
+                    break
+        for source in sources:
+            rounds.setdefault(source, []).append(region)
+    return rounds
+
+
+def roundup_links(url, excluded):
+    try:
+        page, final = read_page(url)
+    except (RequestException, ValueError):
+        return []
+    source_domain = publisher(public_host(final))
+    tables = page.select('table td')
+    links = []
+    if tables:
+        for cell in tables:
+            links.extend(a['href'] for a in cell.select('a[href]:not([download])'))
+            links.extend(address.geturl() for _, address in websites_in_text(cell.get_text(' ', strip=True)))
+    else:
+        links.extend(a['href'] for a in page.select('a[href]:not([download])')
+                     if not a.find_parent(['nav', 'footer', 'aside', 'header']))
+    by_site = {}
+    for value in links:
+        try:
+            link = normalize_url(urljoin(final, value))
+            site = publisher(public_host(link))
+        except (ValueError, UnicodeError):
+            continue
+        if site == source_domain or site in excluded or site.split('.', 1)[0] in NON_DIRECTORY_HOSTS:
+            continue
+        # Prefer a publisher's explicit submission path to its directory homepage.
+        path = urlsplit(link).path
+        rank = 2 if re.search(r'add|submit|claim|register|get-listed|free-listing', path, re.I) else int(path in ('', '/'))
+        if site not in by_site or rank > by_site[site][0]:
+            by_site[site] = rank, link
+    ordered = sorted(by_site.values(), key=lambda item: -item[0])
+    return [link for _, link in ordered[:MAX_LINKS_PER_ROUNDUP]]
 
 
 def provider_locale(region, query):

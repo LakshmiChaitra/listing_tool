@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from backlinks import publisher
 from regional_search import LOCALES
 
 
@@ -13,12 +14,13 @@ def ai_search_enabled():
     return bool(os.getenv('LISTINGFINDER_OPENAI_API_KEY'))
 
 
-def ai_listing_urls(regions, industry, submission_type):
-    return cached_urls(tuple(regions), industry, submission_type, int(time() // 900))
+def ai_listing_urls(regions, industry, submission_type, *, deeper=False, known_sites=()):
+    return cached_urls(tuple(regions), industry, submission_type, deeper, tuple(sorted(set(known_sites)))[:40],
+                       int(time() // 900))
 
 
 @lru_cache(maxsize=128)
-def cached_urls(regions, industry, submission_type, cache_window):
+def cached_urls(regions, industry, submission_type, deeper, known_sites, cache_window):
     key = os.getenv('LISTINGFINDER_OPENAI_API_KEY')
     if not key:
         return ()
@@ -33,6 +35,9 @@ def cached_urls(regions, industry, submission_type, cache_window):
             elif len(areas) > 1:
                 location.update(city=city, region=areas[0])
             tool['user_location'] = location
+    focus = ('Look for smaller city directories, trade and industry organizations, and local-language sources.'
+             if deeper else 'Start with established country and city directories and local-language search terms.')
+    markets = f"Markets: {', '.join(regions)}\nIndustry: {industry}\nSubmission type: {submission_type}"
     payload = {
         'model': os.getenv('LISTINGFINDER_OPENAI_MODEL', 'gpt-6.2-astra'),
         'tools': [tool],
@@ -48,7 +53,7 @@ def cached_urls(regions, industry, submission_type, cache_window):
             'Exclude search engines, maps, listicles, scraped listings and existing company profile pages. '
             'Cite distinct submission pages and preserve their full URLs.'
         ),
-        'input': f"Markets: {', '.join(regions)}\nIndustry: {industry}\nSubmission type: {submission_type}",
+        'input': f"{markets}\n{focus}\nAlready found publishers: {', '.join(known_sites) or 'None'}",
     }
     response = requests.post('https://api.openai.com/v1/responses', json=payload,
                              headers={'Authorization': f'Bearer {key}'}, timeout=(5, 25))
@@ -64,7 +69,8 @@ def cached_urls(regions, industry, submission_type, cache_window):
                     continue
                 try:
                     parsed = urlsplit(url)
-                    if parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None:
+                    if (parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None
+                            and publisher(parsed.hostname) not in known_sites):
                         urls.setdefault(url, None)
                 except ValueError:
                     continue

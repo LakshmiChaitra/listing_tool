@@ -184,8 +184,20 @@ def has_listing_form(page):
     for form in page.find_all('form'):
         fields = form.select('input:not([type="hidden"]), textarea, select')
         labels = [form.get_text(' ', strip=True)]
-        labels.extend(field.get(attr, '') for field in fields for attr in ('aria-label', 'placeholder'))
-        if fields and BUSINESS_FIELD.search(' '.join(labels)):
+        labels.extend(field.get(attr, '') for field in fields for attr in ('aria-label', 'placeholder', 'name'))
+        if fields and BUSINESS_FIELD.search(re.sub(r'[_-]+', ' ', ' '.join(labels))):
+            return True
+    return False
+
+
+def has_account_form(page):
+    for form in page.find_all('form'):
+        if form.select_one('input[type="password"]'):
+            return True
+        if form.select_one('input[type="email"]') and re.search(
+            r'\b(?:create (?:an )?account|sign (?:in|up)|log ?in|register)\b',
+            form.get_text(' ', strip=True), re.I,
+        ):
             return True
     return False
 
@@ -214,7 +226,8 @@ def verify_business(url, region, category):
                       for tag in target.select('button, input[type="submit"]'))
         route = ACTION_PATH.search(path)
         direct_action = (route and control) or ((route or control) and has_listing_form(target))
-        if not direct_action:
+        account_required = candidate in routes and actual != final and has_account_form(target)
+        if not direct_action and not account_required:
             continue
         details = body if candidate == final else text(target)
         free = FREE_PROFILE.search(details) or FREE_BUSINESS.search(details)
@@ -235,7 +248,8 @@ def verify_business(url, region, category):
             'Website': domain(actual), 'Submission URL': actual, 'Category': category,
             'Search region': region, 'Submission Type': BUSINESS_LISTING,
             'Free evidence': free.group(), 'Evidence URL': actual if free is not free_listing else final,
-            'Status': 'Business submission route found; publisher eligibility applies',
+            'Status': 'Free listing requires a publisher account' if account_required and not direct_action
+                      else 'Business submission route found; publisher eligibility applies',
             'DA': None, 'PA': None, 'Spam score': None,
         }
         return row

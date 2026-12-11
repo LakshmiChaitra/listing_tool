@@ -8,9 +8,9 @@ DA, PA, and Spam Score are available through CSV import. Use Existing listings t
 
 Location-based discovery
 
-ListingFinder uses the selected country or city when building search terms and maps supported countries to the provider's regional settings. It also uses location-specific wording and publisher-reviewed directories. Only routes with free submission evidence appear in Free listings. Open Checked pages to review other candidate URLs.
+ListingFinder uses the selected country or city when building search terms and maps supported countries to the provider's regional settings. It also uses location-specific wording and publisher-reviewed directories. Business Listing searches can run a follow-up query and check publisher links found in local directory roundups. Only routes with free submission evidence appear in Free listings. Open Checked pages to review other candidate URLs.
 
-To enable AI-assisted web discovery, set the server environment variable LISTINGFINDER_OPENAI_API_KEY. This adds an OpenAI web-search pass for the selected markets and category. All cited URLs still go through the normal listing checks. The provider receives the selected markets, category and industry. API usage is billed to your OpenAI project. Set LISTINGFINDER_OPENAI_MODEL to override the default model. The public site can continue using the regional web search and publisher catalog without the AI key.
+To enable AI-assisted web discovery, set the server environment variable LISTINGFINDER_OPENAI_API_KEY. This adds two OpenAI web-search passes for the selected markets and category. The second looks for smaller, local-language and industry directories using the publishers already found. All cited URLs still go through the normal listing checks. The provider receives the selected markets, category and industry. API usage is billed to your OpenAI project. Set LISTINGFINDER_OPENAI_MODEL to override the default model. The public site can continue using the regional web search and publisher catalog without the AI key.
 
 DA, PA and Spam Score workflow
 

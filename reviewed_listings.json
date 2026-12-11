@@ -753,5 +753,155 @@
     "region": "India",
     "type": "Business Listing",
     "all_industries": true
+  },
+  {
+    "id": "daleel-khaleej",
+    "url": "https://daleelkhaleej.com/add-company/",
+    "submit": "https://daleelkhaleej.com/add-company/",
+    "source": "https://daleelkhaleej.com/about/",
+    "evidence": "Daleel Khaleej publishes free company pages in Arabic and English across six Gulf countries.",
+    "checked": "2026-12-11",
+    "requirements": "Create an account and choose the market and category. The publisher reviews new pages.",
+    "region": "Qatar",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "United Arab Emirates",
+      "Dubai, United Arab Emirates",
+      "Saudi Arabia",
+      "Kuwait",
+      "Bahrain",
+      "Oman"
+    ]
+  },
+  {
+    "id": "qunzia-qatar",
+    "url": "https://qunzia.com/en/signup?cta=hero_link&role=provider",
+    "submit": "https://qunzia.com/en/signup?cta=hero_link&role=provider",
+    "source": "https://qunzia.com/en/pricing",
+    "evidence": "Qunzia offers local service providers a free bilingual business page. Its voice agent is optional.",
+    "checked": "2026-12-11",
+    "requirements": "Create a provider account and add the services and locations you operate in.",
+    "region": "Qatar",
+    "type": "Business Listing",
+    "industries": [
+      "General Business",
+      "Healthcare",
+      "Education",
+      "Technology",
+      "Marketing"
+    ]
+  },
+  {
+    "id": "finderwala-qatar",
+    "url": "https://finderwala.com/provider/login",
+    "submit": "https://finderwala.com/provider/login",
+    "source": "https://finderwala.com/provider/login",
+    "evidence": "Finderwala lets local service businesses in Qatar create a free profile.",
+    "checked": "2026-12-11",
+    "requirements": "Register as a provider and supply your business details and service areas for review.",
+    "region": "Qatar",
+    "type": "Business Listing",
+    "industries": [
+      "General Business"
+    ]
+  },
+  {
+    "id": "find-it-in-uae",
+    "url": "https://www.finditinuae.com/business/add",
+    "submit": "https://www.finditinuae.com/business/add",
+    "source": "https://www.finditinuae.com/for-businesses",
+    "evidence": "Find It In UAE offers a free basic business listing, with paid promotion optional.",
+    "checked": "2026-12-11",
+    "requirements": "Search for the existing business first, then claim it or submit a new UAE listing.",
+    "region": "United Arab Emirates",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "Dubai, United Arab Emirates"
+    ]
+  },
+  {
+    "id": "showmelocal",
+    "url": "https://www.showmelocal.com/start-submission.aspx",
+    "submit": "https://www.showmelocal.com/start-submission.aspx",
+    "source": "https://support.showmelocal.com/article/12-advertising-packages",
+    "evidence": "ShowMeLocal has a free basic business directory profile for supported countries.",
+    "checked": "2026-12-11",
+    "requirements": "Select the business country, enter the local phone number and complete the claim or signup steps.",
+    "region": "Global",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "Qatar",
+      "United Arab Emirates",
+      "India",
+      "USA",
+      "United Kingdom",
+      "Canada",
+      "Australia",
+      "Bahrain",
+      "Oman",
+      "Kuwait",
+      "Saudi Arabia"
+    ],
+    "state_sections": true
+  },
+  {
+    "id": "brownbook",
+    "url": "https://m.brownbook.net/add-business",
+    "submit": "https://m.brownbook.net/add-business",
+    "source": "https://www.brownbook.net/country-selector/AE",
+    "evidence": "Brownbook offers free business listings with a country and city selector.",
+    "checked": "2026-12-11",
+    "requirements": "Search for a duplicate, then select the business country and enter its category and contact information.",
+    "region": "Global",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "United Arab Emirates",
+      "Dubai, United Arab Emirates",
+      "India",
+      "USA",
+      "United Kingdom"
+    ]
+  },
+  {
+    "id": "business-listing-india",
+    "url": "https://businesslistingindia.com/submit-listing/",
+    "submit": "https://businesslistingindia.com/submit-listing/",
+    "source": "https://businesslistingindia.com/blog/how-to-list-your-business-for-free-on-business-listing-india/",
+    "evidence": "One Indian business profile is free, including contact details and a nofollow website link.",
+    "checked": "2026-12-11",
+    "requirements": "Create an account, select the city and one category, then add your local business details.",
+    "region": "India",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "ezlocal",
+    "url": "https://ezlocal.com/free-business-listing/",
+    "submit": "https://ezlocal.com/free-business-listing/",
+    "source": "https://dash.ezlocal.com/help/faq/claim-free",
+    "evidence": "EZlocal publishes a basic US business profile free of charge.",
+    "checked": "2026-12-11",
+    "requirements": "Use your US business address and contact details to create or claim a profile.",
+    "region": "USA",
+    "type": "Business Listing",
+    "all_industries": true,
+    "state_sections": true
+  },
+  {
+    "id": "listallbusiness-us",
+    "url": "https://listallbusiness.com/us/add-business/",
+    "submit": "https://listallbusiness.com/us/add-business/",
+    "source": "https://listallbusiness.com/us/",
+    "evidence": "ListAllBusiness offers businesses in all US states a free local directory listing.",
+    "checked": "2026-12-11",
+    "requirements": "Enter the business name, category, address with ZIP code and phone number.",
+    "region": "USA",
+    "type": "Business Listing",
+    "all_industries": true,
+    "state_sections": true
   }
 ]

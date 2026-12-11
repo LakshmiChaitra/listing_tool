@@ -25,7 +25,8 @@ from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from pricing import MAX_LINKS, MAX_PAGE_LINKS, antops_free_options, check_price, discover_links
 from existing_import import MAX_IMPORT_BYTES, import_hosts, import_links
 from ai_discovery import ai_listing_urls, ai_search_enabled
-from regional_search import directory_search_hit, local_directory_queries, provider_locale
+from regional_search import (directory_roundups, directory_search_hit, local_directory_queries,
+                             provider_locale, roundup_links)
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -307,17 +308,54 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
             failed_queries += failed
         yield {'stage': 'searching', 'completed': offset + len(batch), 'total': len(tasks)}
 
+    total_queries = len(tasks)
+    roundup_sources = {}
+    roundup_publishers = set()
+    known_sites = {row['Website'] for row in reviewed_options}
+    if submission_type == BUSINESS_LISTING:
+        initial, _ = search_candidates(search_results, excluded, reviewed_options, True)
+        sites_by_region = {region: set() for region in regions}
+        for url, region, _, _ in initial:
+            sites_by_region[region].add(domain(url))
+        followup = [
+            (f'{search_market(region)} list of local business directories and citation sites', region, industry, submission_type)
+            for region, sites in sites_by_region.items() if len(sites) < 8
+        ]
+        if followup:
+            yield {'stage': 'deeper', 'completed': 0, 'total': len(followup)}
+            results, timed_out = public_results(public_search_pool, search_query, followup, timeout=15)
+            search_results.extend(results)
+            failed_queries += timed_out + sum(failed for _, failed in results)
+            total_queries += len(followup)
+            initial, _ = search_candidates(search_results, excluded, reviewed_options, True)
+        roundup_sources = directory_roundups(regions, initial)
+        if roundup_sources:
+            yield {'stage': 'roundups', 'completed': 0, 'total': len(roundup_sources)}
+            links, _ = public_results(
+                public_page_pool, lambda url: (url, roundup_links(url, excluded | known_sites)),
+                roundup_sources, timeout=18,
+            )
+            for roundup, urls in links:
+                roundup_publishers.update(domain(url) for url in urls)
+                for region in roundup_sources[roundup]:
+                    search_results.append(([(url, region, industry, submission_type) for url in urls], False))
+
     if ai_search_enabled():
-        yield {'stage': 'ai', 'completed': 0, 'total': 0}
-        try:
-            suggestions = ai_listing_urls(regions, industry, submission_type)
+        for round_index in range(2):
+            yield {'stage': 'ai', 'completed': round_index, 'total': 2}
+            try:
+                suggestions = ai_listing_urls(regions, industry, submission_type,
+                                              deeper=bool(round_index), known_sites=known_sites)
+            except (RequestException, ValueError):
+                notice = ' '.join(filter(None, (notice, 'An AI search pass was unavailable.')))
+                break
+            known_sites.update(domain(url) for url in suggestions)
             search_results.append(([(url, region, industry, submission_type)
                                     for region in regions for url in suggestions], False))
-        except (RequestException, ValueError):
-            notice = ' '.join(filter(None, (notice, 'AI search was unavailable.')))
 
     candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
                                                submission_type == BUSINESS_LISTING)
+    candidates = [item for item in candidates if item[0] not in roundup_sources]
     unchecked = 0
     rows = {}
     checked_pages = []
@@ -343,6 +381,7 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
             checked_pages.append({'Page URL': link, 'Search region': region, 'Outcome': outcome})
         yield {'stage': 'checking', 'completed': offset + len(batch), 'total': len(candidates)}
 
+    live_matches = len(rows)
     if not BROWSER_HISTORY:
         remember_discovery(site, f'locations-v2:{selected_industry}:{submission_type}', regions, rows, excluded)
     discovered_count = len(rows)
@@ -359,8 +398,9 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
         results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
     yield dict(stage='complete', category=industry, rows=preview_rows(results), paid_rows=paid_rows,
                checked=len(checked_pages), checked_pages=checked_pages, unchecked=unchecked, deferred=0,
-               duplicates=len(duplicates), failed_queries=failed_queries, total_queries=len(tasks),
-               reviewed=reviewed, web_candidates=len(candidates), notice=notice,
+               duplicates=len(duplicates), failed_queries=failed_queries, total_queries=total_queries,
+               reviewed=reviewed, web_candidates=len(candidates), live_matches=live_matches,
+               roundup_publishers=len(roundup_publishers), notice=notice,
                authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
 
 

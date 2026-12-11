@@ -468,7 +468,7 @@ $('copy-status').textContent='';
 }
 function showSearchProgress(event){
 const progress=$('search-progress');
-const label={searching:'Searching for listing sites',retrying:'Retrying related searches',ai:'Looking for more sites with AI',checking:'Checking submission pages'}[event.stage];
+const label={searching:'Searching for listing sites',retrying:'Retrying related searches',deeper:'Looking for more local directory sources',roundups:'Reading directory roundups',ai:'Looking for more sites with AI',checking:'Checking submission pages'}[event.stage];
 $('search-popup-title').textContent='Finding listings…';
 $('search-popup-text').textContent=event.total?label+' ('+event.completed+' of '+event.total+')':label+'…';
 if(event.total){progress.max=event.total;progress.value=event.completed}
@@ -599,7 +599,9 @@ if(result.failed_queries===result.total_queries)messages.push('Live search is un
 else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries did not finish.');
 if(result.unchecked)messages.push(result.unchecked+' listing pages did not finish verification.');
 if(result.reviewed)messages.push('Includes '+result.reviewed+' publisher-reviewed opportunities.');
+if(result.roundup_publishers)messages.push('Roundups supplied '+result.roundup_publishers+' candidate sites.');
 if(result.web_candidates===0)messages.push('Web search found no additional candidates.');
+if(result.web_candidates>0&&Number.isInteger(result.live_matches))messages.push('Checked '+result.web_candidates+' candidate pages and confirmed '+result.live_matches+' matches.');
 
 $('status').textContent=messages.filter(Boolean).join(' · ');
 render();
