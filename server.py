@@ -21,8 +21,8 @@ from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGI
                     domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
-from pricing import MAX_LINKS, antops_free_options, check_price, discover_links
-from existing_import import MAX_IMPORT_BYTES, import_hosts
+from pricing import MAX_LINKS, MAX_PAGE_LINKS, antops_free_options, check_price, discover_links
+from existing_import import MAX_IMPORT_BYTES, import_hosts, import_links
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -180,13 +180,16 @@ def existing_sites():
 
 
 @app.post('/existing-site-import')
-def existing_site_import():
+@app.post('/pricing-file-links', defaults={'for_pricing': True})
+def existing_site_import(for_pricing=False):
     upload = request.files.get('file')
     if upload is None or not upload.filename:
         return jsonify(error='Choose an Excel (.xlsx) or PDF (.pdf) file.'), 400
     try:
-        hosts = import_hosts(upload.filename, upload.stream.read(MAX_IMPORT_BYTES + 1))
-        return jsonify(hosts=hosts)
+        data = upload.stream.read(MAX_IMPORT_BYTES + 1)
+        if for_pricing:
+            return jsonify(import_links(upload.filename, data, MAX_PAGE_LINKS))
+        return jsonify(hosts=import_hosts(upload.filename, data))
     except ValueError as error:
         return jsonify(error=str(error)), 400
 

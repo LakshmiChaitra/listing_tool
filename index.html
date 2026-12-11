@@ -1,5 +1,10 @@
 <!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ListingFinder Pro</title><style>*{box-sizing:border-box}body{margin:0;background:#0c1425;color:#e5edf9;font:15px system-ui}.app-header{background:#121e32;border-bottom:1px solid #293b56}.app-header-inner{max-width:1480px;margin:auto;display:flex;align-items:center;gap:28px;flex-wrap:wrap;padding:14px clamp(18px,4vw,40px)}.app-brand{font-size:18px;font-weight:750}main{max-width:1480px;margin:auto;padding:28px clamp(18px,4vw,40px)}h1{font-size:36px;margin:0}h2{font-size:20px}small,p{color:#aabbd3}section{background:#142239;border:1px solid #293b56;border-radius:14px;padding:22px;margin:18px 0}input,select,textarea,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #405474;background:#0e192b;color:white}input[type=url]{width:65%}button{background:#4169e1;cursor:pointer;font-weight:bold}button:disabled{opacity:.5}nav{display:flex;flex-wrap:wrap;gap:8px}nav button{background:transparent;padding:8px 13px}
 nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
+.app-header nav{flex:1 1 36rem;min-width:0;align-items:flex-start}
+.main-nav-actions,#submission-nav{display:flex;flex-wrap:wrap;gap:8px}
+#submission-nav{flex:1 1 24rem}
+#submission-nav button{font-size:13px}
+#pricing-file-form{margin:14px 0}#pricing-file-form>label{display:block;margin-bottom:4px}#pricing-file{max-width:100%}
 #existing-panel textarea{display:block;margin:10px 0}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
@@ -19,9 +24,12 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <header class="app-header"><div class="app-header-inner">
 <span class="app-brand">ListingFinder</span>
 <nav aria-label="Main navigation">
-<button type="button" data-view="discovery" onclick="view(mode)">Find listings</button>
+<div class="main-nav-actions">
+<button type="button" data-view="discovery" onclick="openSubmissionType()">Find listings</button>
 <button type="button" data-view="pricing" onclick="openPricing()">Link checker</button>
-</nav></div></header><main><div id="discovery-view"><h1>Find listings</h1><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select><label>Submission type <select id="submission-type"><option value="Business Listing">Business Listing</option></select></label>
+</div>
+<div id="submission-nav" role="group" aria-label="Submission types"></div>
+</nav></div></header><main><div id="discovery-view"><h1 id="discovery-heading">Find listings</h1><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -90,6 +98,13 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <input id="pricing-section" type="text" placeholder="No Follow Profile Listing" maxlength="120">
 </details>
 </form>
+<form id="pricing-file-form">
+<label for="pricing-file">Excel (.xlsx) or PDF with links</label>
+<div class="pricing-toolbar">
+<input type="file" id="pricing-file" accept=".xlsx,.pdf" required>
+<button type="submit" id="pricing-file-go">Upload and check links</button>
+</div>
+</form>
 <details id="pricing-paste">
 <summary>Paste individual links</summary>
 <form id="pricing-form">
@@ -119,6 +134,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 </section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingUploadInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
+let activeSearch=null,submissionTab='';
 let pricingRows=[],antopsFreeLoaded=false,antopsFreeLoading=false;
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
@@ -136,9 +152,23 @@ qualified:['Qualified listings','Submission links that meet your SEO score requi
 new:['New for Excel','Qualified listings that have yet to be exported from this browser.'],
 };
 function highlightView(name){
-for(const button of document.querySelectorAll('nav [data-view]')){
-if(button.dataset.view===name)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
+for(const button of document.querySelectorAll('nav button')){
+const type=button.dataset.submissionType;
+const current=type?name==='discovery'&&type===submissionTab:
+button.dataset.view===name&&(name!=='discovery'||!submissionTab);
+if(current)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
 }
+}
+function submissionType(){return submissionTab||'Business Listing'}
+function openSubmissionType(type=''){
+const previous=submissionType();
+submissionTab=type;
+$('discovery-heading').textContent=type||'Find listings';
+if(submissionType()===previous){view(mode);return}
+if(activeSearch){activeSearch.abort();activeSearch=null;$('go').disabled=false}
+clearSearchResults();
+$('status').textContent='Ready to search.';
+view('all');
 }
 function openPricing(){
 $('discovery-view').hidden=true;
@@ -228,14 +258,15 @@ cell.textContent='No results match this filter.';
 $('pricing-table').hidden=!pricingRows.length;
 $('pricing-filter-label').hidden=!pricingRows.length;
 }
-const pricingButtons=['pricing-go','pricing-current','pricing-source-go'];
+const pricingButtons=['pricing-go','pricing-current','pricing-source-go','pricing-file','pricing-file-go'];
 function setPricingBusy(busy){
 for(const id of pricingButtons)$(id).disabled=busy;
 }
 async function pricingRequest(path,payload){
-const result=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify(payload)});
-const data=await result.json();
+const options=payload instanceof FormData?{body:payload}:
+{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)};
+const result=await fetch(path,{method:'POST',...options});
+const data=await result.json().catch(()=>({}));
 if(!result.ok)throw Error(data.error||'Could not check link pricing.');
 return data;
 }
@@ -281,6 +312,21 @@ const result=await pricingRequest('/pricing-page-links',{url:$('pricing-source-u
 const note=result.total>result.links.length?'The first '+result.links.length+' of '+result.total+' external links were checked.':
 result.links.length?'':($('pricing-section').value.trim()?'No external links were found under that table heading.':'No external links were found in the public page content.');
 return {links:result.links,note};
+});
+});
+$('pricing-file-form').addEventListener('submit',event=>{
+event.preventDefault();
+const file=$('pricing-file').files[0];
+if(!file)return;
+startPricing(async()=>{
+if(!/\.(xlsx|pdf)$/i.test(file.name)||file.size>5000000){
+throw Error('Choose an Excel (.xlsx) or PDF file up to 5 MB.');
+}
+$('pricing-status').textContent='Reading links from the file…';
+const upload=new FormData();
+upload.append('file',file);
+const {links,truncated}=await pricingRequest('/pricing-file-links',upload);
+return {links,note:truncated?'Only the first '+links.length+' unique links from the file were checked.':''};
 });
 });
 $('pricing-filter').addEventListener('change',renderPricing);
@@ -375,29 +421,36 @@ status.textContent='Clipboard unavailable. Select a URL in the results table to 
 }
 status.hidden=mode!=='all'&&mode!=='checked';
 }
+function clearSearchResults(){
+rows=[];
+paidRows=[];
+checkedPages=[];
+searched=false;
+activeWebsite='';
+linkChecks=new Map();
+for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—';
+$('exportstatus').textContent='';
+$('copy-status').textContent='';
+}
 async function run(){
 if(existingUploadInProgress){$('status').textContent='Wait for the existing-list upload to finish.';return}
 const regions=selectedLocations();
 if(!regions.length){$('status').textContent='Select a country, state, city, or Global.';$('locations').open=true;return}
 if(!$('url').value.trim()){$('status').textContent='Enter a website URL.';return}
 $('go').disabled=true;
+const controller=new AbortController();
+activeSearch=controller;
 if($('exclude').value!==[...existingSites].join('\n')){
-if(!await saveExisting()){$('go').disabled=false;return}
+const saved=await saveExisting();
+if(activeSearch!==controller)return;
+if(!saved){activeSearch=null;$('go').disabled=false;return}
 }
-rows=[];
-paidRows=[];
-checkedPages=[];
-searched=false;
-for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—';
+clearSearchResults();
 const savedDomains=[...existingSites];
-const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:$('submission-type').value,
+const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:submissionType(),
 regions,exclude:'',existing_sites:savedDomains};
 activeWebsite=criteria.url;
-linkChecks=new Map();
-$('exportstatus').textContent='';
-$('copy-status').textContent='';
 $('status').textContent='Searching and checking listing pages…';
-const controller=new AbortController();
 const timer=setTimeout(()=>controller.abort(),40000);
 let waitingForLive=true;
 try{
@@ -414,7 +467,7 @@ if(useBrowserHistory){
 fetch('/search-preview',options)
 .then(response=>response.ok?response.json():null)
 .then(preview=>{
-if(!waitingForLive||!preview)return;
+if(activeSearch!==controller||!waitingForLive||!preview)return;
 paidRows=preview.paid_rows??[];
 if(!rows.length)rows=preview.rows;
 if(!rows.length&&!paidRows.length)return;
@@ -431,6 +484,7 @@ render();
 const response=await fetch('/search',options);
 const result=await response.json().catch(()=>null);
 waitingForLive=false;
+if(activeSearch!==controller)return;
 if(!response.ok||!result)throw Error(result?.error||'Live search is temporarily unavailable.');
 const messages=['Industry: '+result.category,result.notice];
 rows=result.rows;
@@ -457,12 +511,16 @@ if(result.reviewed)messages.push('Includes '+result.reviewed+' previously review
 $('status').textContent=messages.filter(Boolean).join(' · ');
 render();
 }catch(error){
+if(activeSearch!==controller)return;
 const message=error.name==='AbortError'?'Live search took too long.':error.message;
 $('status').textContent=(rows.length||paidRows.length)?message+' The preview is still available.':message;
 }finally{
 waitingForLive=false;
 clearTimeout(timer);
+if(activeSearch===controller){
+activeSearch=null;
 $('go').disabled=false;
+}
 }
 }
 function backlinkResult(row){
@@ -763,8 +821,12 @@ try{
 const [response,typesResponse,statesResponse,citiesResponse]=await Promise.all([fetch('/locations'),fetch('/submission-types'),fetch('/us-states'),fetch('/cities')]);
 if(typesResponse.ok){
 for(const type of await typesResponse.json()){
-if(type==='Business Listing')continue;
-const option=document.createElement('option');option.value=type;option.textContent=type;$('submission-type').append(option);
+const button=document.createElement('button');
+button.type='button';
+button.dataset.submissionType=type;
+button.textContent=type;
+button.addEventListener('click',()=>openSubmissionType(type));
+$('submission-nav').append(button);
 }
 }
 if(!response.ok)throw Error('Could not load countries.');

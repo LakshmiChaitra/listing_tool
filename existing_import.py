@@ -1,4 +1,5 @@
 """Extract website addresses from uploaded Excel and PDF files."""
+from contextlib import closing
 from io import BytesIO
 from itertools import chain, islice
 from pathlib import PurePosixPath
@@ -20,14 +21,15 @@ MAX_WORKBOOK_BYTES = 40_000_000
 MAX_CELLS = 150_000
 MAX_PDF_PAGES = 150
 # Keep e-mail addresses out of the bare-domain match and capture full URLs first.
+URL_CHARACTERS = r'[^\s<>"\x27()\[\]{};,\u201c\u201d]'
 WEBSITES = re.compile(
-    r'https?://[^\s<>"\x27()\[\]{};,]+'
-    r'|(?<![\w.@/%-])(?:[\w-]+\.)+[^\W\d_]{2,63}(?![\w.@%-])',
+    rf'https?://{URL_CHARACTERS}+'
+    rf'|(?<![\w.@/%-])(?:[\w-]+\.)+[^\W\d_]{{2,63}}(?![\w.@%-])(?:[/?#]{URL_CHARACTERS}*)?',
     re.I,
 )
 
 
-def hosts_in_text(text):
+def websites_in_text(text):
     for match in WEBSITES.finditer(text):
         address = match.group().rstrip('.:!?')
         if '://' not in address:
@@ -40,7 +42,7 @@ def hosts_in_text(text):
         except (UnicodeError, ValueError):
             continue
         if len(host) <= 253 and extract(host).suffix:
-            yield host
+            yield host, url
 
 
 def excel_values(data):
@@ -100,22 +102,52 @@ def pdf_values(data):
         yield page.extract_text() or ''
 
 
-def import_hosts(filename, data):
+def uploaded_websites(filename, data):
     if not data or len(data) > MAX_IMPORT_BYTES:
         raise ValueError('Choose a non-empty Excel or PDF file up to 5 MB.')
     suffix = PurePosixPath(filename).suffix.lower()
     readers = {'.xlsx': excel_values, '.pdf': pdf_values}
     if suffix not in readers:
         raise ValueError('Choose an Excel (.xlsx) or PDF (.pdf) file.')
-    hosts = set()
     try:
-        for text in readers[suffix](data):
-            hosts.update(hosts_in_text(text))
-            if len(hosts) > MAX_DOMAINS:
-                raise ValueError('Import up to 5,000 website addresses at a time.')
+        with closing(readers[suffix](data)) as values:
+            for text in values:
+                yield from websites_in_text(text)
     except (BadZipFile, ElementTree.ParseError, InvalidFileException, PyPdfError,
             KeyError, TypeError, OSError, RuntimeError) as error:
         raise ValueError('This file could not be read. Try exporting a fresh Excel or PDF copy.') from error
-    if not hosts:
+
+
+def require_addresses(addresses):
+    if not addresses:
         raise ValueError('No website addresses found. If the PDF is scanned, upload a copy with selectable text or clickable links.')
+
+
+def import_hosts(filename, data):
+    hosts = set()
+    with closing(uploaded_websites(filename, data)) as websites:
+        for host, _ in websites:
+            hosts.add(host)
+            if len(hosts) > MAX_DOMAINS:
+                raise ValueError('Import up to 5,000 website addresses at a time.')
+    require_addresses(hosts)
     return sorted(hosts)
+
+
+def import_links(filename, data, limit):
+    links = {}
+    with closing(uploaded_websites(filename, data)) as websites:
+        for host, url in websites:
+            try:
+                port = url.port
+            except ValueError:
+                continue
+            if port not in (None, 443 if url.scheme == 'https' else 80):
+                continue
+            link = url._replace(netloc=host, fragment='').geturl()
+            if len(link) <= 2048:
+                links.setdefault(link, None)
+                if len(links) > limit:
+                    return {'links': list(links)[:limit], 'truncated': True}
+    require_addresses(links)
+    return {'links': list(links), 'truncated': False}

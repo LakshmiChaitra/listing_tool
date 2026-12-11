@@ -1,5 +1,7 @@
 Double-click Start.command on macOS, or run bash Start.command from Terminal. The launcher installs missing Python dependencies and opens the local page when the server is ready. Leave the Terminal window open while using ListingFinder.
 
+Choose a submission category from the tabs beside Find listings and Link checker. Find listings starts with Business Listing.
+
 Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Select Global to include worldwide business directories. PDF and Article Submission also show reviewed worldwide publishing platforms. They remain Pending until independent metrics and confirmation are imported.
 
 DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or upload an Excel (.xlsx), PDF, CSV or TXT list. Excel and PDF imports read website addresses and clickable links, then add their domains to the exclusion list. Scanned PDFs need selectable text or clickable links. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
@@ -20,7 +22,7 @@ Free listings shows an observed link type automatically when a published publish
 
 Link pricing checker
 
-Open Link checker in the main navigation and check the current search results, open a public page with external links, or paste individual links. For a public page it reads linked or plain-text URLs in website tables and checks up to 600 unique links. Enter a table section heading to narrow a long list. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
+Open Link checker in the main navigation and check the current search results, open a public page with external links, upload an Excel (.xlsx) or PDF file, or paste individual links. Uploaded files can be up to 5 MB and the checker processes up to 600 unique URLs. PDFs need selectable text or clickable links. For a public page it reads linked or plain-text URLs in website tables and checks up to 600 unique links. Enter a table section heading to narrow a long list. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
 
 Antops free options inside Link checker shows the publisher-verified free routes from the Antops No Follow Profile Listing table, including free plans with optional paid upgrades.
 
