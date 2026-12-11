@@ -21,7 +21,7 @@ from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGI
                     domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
-from pricing import MAX_LINKS, check_price, discover_links
+from pricing import MAX_LINKS, antops_free_options, check_price, discover_links
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -393,6 +393,11 @@ def search():
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+@app.get('/antops-free-options')
+def antops_free_list():
+    return jsonify(antops_free_options())
+
+
 @app.post('/pricing-page-links')
 def pricing_page_links():
     payload = request.get_json(silent=True)

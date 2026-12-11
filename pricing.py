@@ -139,6 +139,19 @@ def inspect_page(url):
     return evidence, section, final
 
 
+def antops_free_options():
+    business_first = ('tripadvisor.com', 'trustpilot.com', 'gravatar.com', 'seller.ae')
+    eligible = {host: review for host, review in PRICE_REVIEWS.items()
+                if review[0] in ('Free', 'Free + paid')}
+    ordered = [host for host in business_first if host in eligible]
+    ordered.extend(sorted(eligible.keys() - set(business_first)))
+    return {'checked': REVIEWED_ON.isoformat(), 'options': [
+        {'name': host, 'url': f'https://{host}/', 'status': eligible[host][0],
+         'source': eligible[host][1], 'summary': eligible[host][2]}
+        for host in ordered
+    ]}
+
+
 def reviewed_price(row):
     url = row['url']
     parsed = urlsplit(url)

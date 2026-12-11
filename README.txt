@@ -22,6 +22,8 @@ Link pricing checker
 
 Open Link pricing checker in the sidebar and check the current search results, open a public page with external links, or paste individual links. For a public page it reads linked or plain-text URLs in website tables and checks up to 600 unique links. Enter a table section heading to narrow a long list. It marks each link Free, Paid, Free + paid, or Unknown using public publisher terms and links to any pricing evidence it finds.
 
+Antops free options in the sidebar shows the publisher-verified free routes from the Antops No Follow Profile Listing table, including free plans with optional paid upgrades.
+
 Report history
 
 Free listings shows submission URLs from current results and matches previously found for the same site, industry selection and locations. Rows retained from earlier searches are labeled Previously found. Listings already in a report are labeled Already downloaded. Use New for Excel to see only the listings eligible for your next report. Searching and previewing leave the download history untouched.

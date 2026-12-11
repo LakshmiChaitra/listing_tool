@@ -20,6 +20,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" data-view="checked" onclick="view('checked',true)">Checked pages</button>
 <button type="button" data-view="paid" onclick="view('paid',true)">Paid under $5</button>
 <button type="button" data-view="pricing" onclick="openPricing()">Link pricing checker</button>
+<button type="button" data-view="antops-free" onclick="openAntopsFree()">Antops free options</button>
 <button type="button" data-view="qualified" onclick="view('qualified',true)">Qualified listings</button>
 <button type="button" data-view="new" onclick="view('new',true)">New for Excel</button>
 <button type="button" data-view="free" onclick="view('free',true)">Verified listings</button>
@@ -93,9 +94,18 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <thead><tr><th scope="col">Link</th><th scope="col">Pricing</th><th scope="col">Publisher evidence</th></tr></thead>
 <tbody id="pricing-body"></tbody>
 </table></div>
+</section>
+<section id="antops-free-view" aria-labelledby="antops-free-heading" hidden>
+<h1 id="antops-free-heading" tabindex="-1">Antops free options</h1>
+<p>Sites with a verified free option in the <a href="https://antops.com/high-da-pa-profile-creation-sites-2026-powered-by-antops-technologies/" target="_blank" rel="noopener noreferrer">Antops No Follow Profile Listing table</a>. The free option depends on what you want to publish.</p>
+<p id="antops-free-status" role="status"></p>
+<div class="scroll"><table id="antops-free-table" aria-label="Verified free Antops options" hidden>
+<thead><tr><th scope="col">Website</th><th scope="col">Pricing</th><th scope="col">What’s free</th></tr></thead>
+<tbody id="antops-free-body"></tbody>
+</table></div>
 </section></main><script src="/browser-history.js"></script><script>let rows=[],paidRows=[],checkedPages=[],mode='all',useBrowserHistory=false,searched=false,exportInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
-let pricingRows=[];
+let pricingRows=[],antopsFreeLoaded=false,antopsFreeLoading=false;
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
 const businessLinkExamples={
@@ -123,12 +133,14 @@ if(button.dataset.view===name)button.setAttribute('aria-current','true');else bu
 }
 function openPricing(){
 $('discovery-view').hidden=true;
+$('antops-free-view').hidden=true;
 $('pricing-view').hidden=false;
 highlightView('pricing');
 $('pricing-heading').focus();
 }
 function showDiscovery(){
 $('pricing-view').hidden=true;
+$('antops-free-view').hidden=true;
 $('discovery-view').hidden=false;
 }
 function view(name,jump=false){
@@ -148,6 +160,34 @@ link.textContent=label;
 link.target='_blank';
 link.rel='noopener noreferrer';
 return link;
+}
+async function openAntopsFree(){
+$('discovery-view').hidden=true;
+$('pricing-view').hidden=true;
+$('antops-free-view').hidden=false;
+highlightView('antops-free');
+$('antops-free-heading').focus();
+if(antopsFreeLoaded||antopsFreeLoading)return;
+antopsFreeLoading=true;
+const status=$('antops-free-status');
+status.textContent='Loading verified options…';
+try{
+const response=await fetch('/antops-free-options');
+if(!response.ok)throw Error('The Antops list could not be loaded. Select Antops free options to retry.');
+const result=await response.json();
+const body=$('antops-free-body');
+body.replaceChildren();
+for(const option of result.options){
+const row=body.insertRow();
+row.insertCell().append(pricingLink(option.url,option.name));
+row.insertCell().textContent=option.status==='Free + paid'?'Free plan · paid upgrades available':'Free';
+row.insertCell().append(option.summary+' ',pricingLink(option.source,'Publisher source'));
+}
+$('antops-free-table').hidden=false;
+status.textContent=result.options.length+' options with a free route · Checked '+result.checked;
+antopsFreeLoaded=true;
+}catch(error){status.textContent=error.message}
+finally{antopsFreeLoading=false}
 }
 function renderPricing(){
 const body=$('pricing-body'),filter=$('pricing-filter').value;
@@ -743,4 +783,5 @@ syncExistingPanel();
 }catch(error){$('existing-status').textContent=error.message}
 $('existing-file').addEventListener('change',addExistingFile);
 loadCountries();
-view('all')</script></html>
+if(new URLSearchParams(location.search).get('view')==='antops-free')openAntopsFree();
+else view('all')</script></html>
