@@ -10,6 +10,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #existing-panel textarea{display:block;margin:10px 0}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
+.result-number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #guide{max-width:70ch}
 #pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-source-url,#pricing-section{flex:1 1 16rem;max-width:39rem}#pricing-source-form>label{display:block;margin:8px 0 4px}#pricing-source-form{margin:14px 0}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
@@ -405,7 +406,27 @@ t.replaceChildren();
 t.hidden=!visible.length;
 $('sort-order').hidden=t.hidden||!showFreeTools;
 if(t.hidden)return;
-let cols=checkedView?['Page URL','Search region','Outcome']:mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status',...(mode==='all'?['Link type']:[])];let h=t.insertRow();cols.forEach(k=>{let c=document.createElement('th');c.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[k]||k);h.append(c)});visible.forEach(r=>{let tr=t.insertRow();cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'||k==='Page URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+const cols=checkedView?['Page URL','Search region','Outcome']:
+mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:
+['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status',...(mode==='all'?['Link type']:[])];
+const header=t.insertRow();
+const serialHeader=document.createElement('th');
+serialHeader.scope='col';
+serialHeader.className='result-number';
+serialHeader.textContent='Sl. No.';
+header.append(serialHeader);
+for(const key of cols){
+const cell=document.createElement('th');
+cell.scope='col';
+cell.textContent=({'DA':'Domain Authority (DA)','PA':'Page Authority (PA)','Spam score':'Spam Score (%)','Category':'Industry'}[key]||key);
+header.append(cell);
+}
+visible.forEach((r,index)=>{
+const tr=t.insertRow();
+const serial=tr.insertCell();
+serial.className='result-number';
+serial.textContent=index+1;
+cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'||k==='Page URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
 }else if(k==='Review status'){
 c.textContent=reviewStatus(r);
 if(eligible.includes(r)&&r['Metric provider']&&r['Metric date']&&(!r['Free confirmed']||!r['Eligibility confirmed'])){
