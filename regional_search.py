@@ -20,6 +20,14 @@ LOCALES = {
 }
 ARABIC = re.compile(r'[\u0600-\u06ff]')
 HINDI = re.compile(r'[\u0900-\u097f]')
+DIRECTORY_SIGNAL = re.compile(
+    r'\b(?:business|company|companies|trade|commercial|supplier|startup|local) '
+    r'(?:directory|directories|listing|listings|database|profiles?)\b'
+    r'|\b(?:directory listings?|yellow pages|local citations?|free basic listing)\b'
+    r'|\b(?:add|list|claim|submit|register) (?:a |your |the )?(?:business|company|supplier|startup|listing)\b'
+    r'|branchenbuch|annuaire professionnel|bedrijvengids|guia comercial|directorio empresarial'
+    r'|دليل (?:الشركات|الأعمال|التجاري)|أضف شركتك|व्यापार निर्देशिका|बिजनेस लिस्टिंग', re.I,
+)
 
 
 def provider_locale(region, query):
@@ -32,6 +40,11 @@ def provider_locale(region, query):
     return locale
 
 
+def directory_search_hit(hit):
+    context = ' '.join(str(hit.get(key) or '') for key in ('title', 'body', 'href'))
+    return bool(DIRECTORY_SIGNAL.search(re.sub(r'[-_/.]+', ' ', context)))
+
+
 def local_directory_queries(region, market):
     country = region.rsplit(', ', 1)[-1]
     if country == 'India':
@@ -39,9 +52,9 @@ def local_directory_queries(region, market):
                 'site:.in add business free directory company registration',
                 'India free business database SME supplier company online register']
     if country == 'Qatar':
-        return ['دليل الشركات قطر أضف شركتك مجانا إدراج شركة',
+        return ['دليل الشركات قطر أضف شركتك',
                 'site:.qa أضف شركتك دليل الشركات',
-                'Doha local business directory claim your company or create profile']
+                'Doha "business directory" "add listing"']
     if country == 'United Arab Emirates':
         return [f'site:.ae {market} add your business free listing',
                 f'{market} local directory list or claim company profile']

@@ -25,7 +25,7 @@ from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from pricing import MAX_LINKS, MAX_PAGE_LINKS, antops_free_options, check_price, discover_links
 from existing_import import MAX_IMPORT_BYTES, import_hosts, import_links
 from ai_discovery import ai_listing_urls, ai_search_enabled
-from regional_search import local_directory_queries, provider_locale
+from regional_search import directory_search_hit, local_directory_queries, provider_locale
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -213,7 +213,9 @@ def search_query(task, backend='duckduckgo,brave,startpage', locale=None):
         return [], str(error) != 'No results found.'
     except Exception:
         return [], True
-    return [(hit.get('href', ''), region, category, submission_type) for hit in hits], False
+    relevant = (hit for hit in hits
+                if submission_type != BUSINESS_LISTING or directory_search_hit(hit))
+    return [(hit.get('href', ''), region, category, submission_type) for hit in relevant], False
 
 
 def search_market(region):
