@@ -602,5 +602,156 @@
       "Sharjah, United Arab Emirates",
       "Umm Al Quwain, United Arab Emirates"
     ]
+  },
+  {
+    "id": "connect-qatar",
+    "url": "https://www.connect.com.qa/business-register",
+    "submit": "https://www.connect.com.qa/business-register",
+    "source": "https://www.connect.com.qa/faq",
+    "evidence": "Connect Qatar offers a free basic company profile in its Qatar directory. Extra promotion is optional.",
+    "checked": "2026-12-11",
+    "requirements": "A company needs a valid Qatar commercial registration and its business contact information.",
+    "region": "Qatar",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "kuluqatar",
+    "url": "https://kuluqatar.com/advertise/",
+    "submit": "https://kuluqatar.com/advertise/",
+    "source": "https://kuluqatar.com/advertise/",
+    "evidence": "KuluQatar offers businesses a free directory listing alongside optional sponsored promotion.",
+    "checked": "2026-12-11",
+    "requirements": "Register for a business account from this page and choose the free listing option.",
+    "region": "Qatar",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "qatar-fit-hub",
+    "url": "https://qatarfithub.com/add-business/",
+    "submit": "https://qatarfithub.com/add-business/",
+    "source": "https://qatarfithub.com/advertise/",
+    "evidence": "Qatar Fit Hub offers free profiles for eligible local fitness, wellness, and sports businesses.",
+    "checked": "2026-12-11",
+    "requirements": "Sign in with Google, choose your Qatar business, and confirm that you manage it.",
+    "region": "Qatar",
+    "type": "Business Listing",
+    "industries": [
+      "Healthcare",
+      "Retail"
+    ]
+  },
+  {
+    "id": "uae-directory",
+    "url": "https://uaedir.com/signup",
+    "submit": "https://uaedir.com/signup",
+    "source": "https://uaedir.com/advertise",
+    "evidence": "UAE Directory offers free basic listings in all seven emirates.",
+    "checked": "2026-12-11",
+    "requirements": "Create an owner account, choose Add your business and provide the requested business and trade licence details.",
+    "region": "United Arab Emirates",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "Abu Dhabi, United Arab Emirates",
+      "Ajman, United Arab Emirates",
+      "Al Ain, United Arab Emirates",
+      "Dibba Al Fujairah, United Arab Emirates",
+      "Dubai, United Arab Emirates",
+      "Fujairah, United Arab Emirates",
+      "Hatta, United Arab Emirates",
+      "Kalba, United Arab Emirates",
+      "Khor Fakkan, United Arab Emirates",
+      "Madinat Zayed, United Arab Emirates",
+      "Ras Al Khaimah, United Arab Emirates",
+      "Ruwais, United Arab Emirates",
+      "Sharjah, United Arab Emirates",
+      "Umm Al Quwain, United Arab Emirates"
+    ]
+  },
+  {
+    "id": "zento-uae",
+    "url": "https://zento.ae/profile/companies",
+    "submit": "https://zento.ae/profile/companies",
+    "source": "https://zento.ae/p/for-business",
+    "evidence": "Zento includes a public UAE company profile and contact details on its free plan.",
+    "checked": "2026-12-11",
+    "requirements": "Sign in to add or claim the company and provide its emirate, category and details.",
+    "region": "United Arab Emirates",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "Abu Dhabi, United Arab Emirates",
+      "Ajman, United Arab Emirates",
+      "Al Ain, United Arab Emirates",
+      "Dibba Al Fujairah, United Arab Emirates",
+      "Dubai, United Arab Emirates",
+      "Fujairah, United Arab Emirates",
+      "Hatta, United Arab Emirates",
+      "Kalba, United Arab Emirates",
+      "Khor Fakkan, United Arab Emirates",
+      "Madinat Zayed, United Arab Emirates",
+      "Ras Al Khaimah, United Arab Emirates",
+      "Ruwais, United Arab Emirates",
+      "Sharjah, United Arab Emirates",
+      "Umm Al Quwain, United Arab Emirates"
+    ]
+  },
+  {
+    "id": "dubai-local",
+    "url": "https://dubailocal.ae/list-your-business",
+    "submit": "https://dubailocal.ae/list-your-business",
+    "source": "https://dubailocal.ae/browse-business-directory",
+    "evidence": "Dubai Local accepts free business listings submitted through its business form.",
+    "checked": "2026-12-11",
+    "requirements": "For businesses in Dubai. Enter business contact details, address and photos.",
+    "region": "Dubai, United Arab Emirates",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "enterprise-league",
+    "url": "https://enterpriseleague.com/register",
+    "submit": "https://enterpriseleague.com/register",
+    "source": "https://enterpriseleague.com/contact",
+    "evidence": "Enterprise League offers a free B2B company profile in its international directory.",
+    "checked": "2026-12-11",
+    "requirements": "Create or claim a registered business profile. Provide a company email or registration documents if verification is requested.",
+    "region": "Global",
+    "type": "Business Listing",
+    "all_industries": true,
+    "additional_regions": [
+      "Qatar",
+      "United Arab Emirates",
+      "Dubai, United Arab Emirates",
+      "India",
+      "USA",
+      "United Kingdom"
+    ]
+  },
+  {
+    "id": "indiaonline",
+    "url": "https://www.indiaonline.in/grow-your-business",
+    "submit": "https://www.indiaonline.in/grow-your-business",
+    "source": "https://www.indiaonline.in/",
+    "evidence": "IndiaOnline offers free business profiles in its Indian local directory.",
+    "checked": "2026-12-11",
+    "requirements": "Choose the business location and create a profile. Paid marketing upgrades are optional.",
+    "region": "India",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "onetaplisting-india",
+    "url": "https://in.onetaplisting.com/user/register.php",
+    "submit": "https://in.onetaplisting.com/user/register.php",
+    "source": "https://in.onetaplisting.com/",
+    "evidence": "OneTapListing accepts free business submissions across India.",
+    "checked": "2026-12-11",
+    "requirements": "Create a free account, choose the city and category, and submit the business details for review.",
+    "region": "India",
+    "type": "Business Listing",
+    "all_industries": true
   }
 ]

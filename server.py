@@ -24,6 +24,8 @@ from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from pricing import MAX_LINKS, MAX_PAGE_LINKS, antops_free_options, check_price, discover_links
 from existing_import import MAX_IMPORT_BYTES, import_hosts, import_links
+from ai_discovery import ai_listing_urls, ai_search_enabled
+from regional_search import local_directory_queries, provider_locale
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -202,10 +204,11 @@ def public_results(pool, action, items, timeout):
         future.cancel()
     return [future.result() for future in futures if future in finished], len(pending)
 
-def search_query(task, backend='google,bing,duckduckgo'):
+def search_query(task, backend='duckduckgo,brave,startpage', locale=None):
     query, region, category, submission_type = task
     try:
-        hits = DDGS(timeout=5).text(query, max_results=12, backend=backend)
+        hits = DDGS(timeout=5).text(query, max_results=16, backend=backend,
+                                  region=locale or provider_locale(region, query))
     except DDGSException as error:
         return [], str(error) != 'No results found.'
     except Exception:
@@ -230,13 +233,11 @@ def business_queries(region, niche):
                f'{market} {niche if niche != "General Business" else "local"} directory claim or submit business',
                f'{market} company directory free profile create business account',
                f'{market} free yellow pages add your business register listing']
-    if region == 'Qatar':
-        queries.insert(1, 'دليل الشركات قطر أضف شركتك مجانا إدراج شركة')
-    elif region == UAE or region in UAE_CITY_REGIONS:
+    if region == UAE or region in UAE_CITY_REGIONS:
         city = region.split(', ', 1)[0]
         arabic_city = CITIES[UAE][city][0] if city in CITIES[UAE] else ''
         queries.insert(1, f'دليل الشركات الإمارات {arabic_city} أضف شركتك مجانا إدراج شركة')
-    return queries
+    return list(dict.fromkeys([*queries, *local_directory_queries(region, market)]))
 
 
 def search_candidates(search_results, excluded, reviewed, business):
@@ -290,11 +291,11 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
         batch = tasks[offset:offset + 8]
         results, _ = public_results(public_search_pool, lambda task: (task, search_query(task)), batch, timeout=15)
         by_query = dict(results)
-        retry = [task for task in batch if by_query.get(task, ([], True))[1]]
+        retry = [task for task in batch if not by_query.get(task, ([], True))[0]]
         if retry:
             yield {'stage': 'retrying', 'completed': 0, 'total': len(retry)}
             retried, _ = public_results(
-                public_search_pool, lambda task: (task, search_query(task, backend='bing,brave,mojeek')),
+                public_search_pool, lambda task: (task, search_query(task, backend='yahoo,mojeek,startpage', locale='wt-wt')),
                 retry, timeout=16,
             )
             by_query.update(retried)
@@ -303,6 +304,15 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
             search_results.append((hits, failed))
             failed_queries += failed
         yield {'stage': 'searching', 'completed': offset + len(batch), 'total': len(tasks)}
+
+    if ai_search_enabled():
+        yield {'stage': 'ai', 'completed': 0, 'total': 0}
+        try:
+            suggestions = ai_listing_urls(regions, industry, submission_type)
+            search_results.append(([(url, region, industry, submission_type)
+                                    for region in regions for url in suggestions], False))
+        except (RequestException, ValueError):
+            notice = ' '.join(filter(None, (notice, 'AI search was unavailable.')))
 
     candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
                                                submission_type == BUSINESS_LISTING)
@@ -348,7 +358,8 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
     yield dict(stage='complete', category=industry, rows=preview_rows(results), paid_rows=paid_rows,
                checked=len(checked_pages), checked_pages=checked_pages, unchecked=unchecked, deferred=0,
                duplicates=len(duplicates), failed_queries=failed_queries, total_queries=len(tasks),
-               reviewed=reviewed, notice=notice, authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
+               reviewed=reviewed, web_candidates=len(candidates), notice=notice,
+               authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
 
 
 def stream_discovery(events):

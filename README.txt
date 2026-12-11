@@ -6,6 +6,12 @@ Auto detects the industry from the homepage when available. If the homepage is u
 
 DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or upload an Excel (.xlsx), PDF, CSV or TXT list. Excel and PDF imports read website addresses and clickable links, then add their domains to the exclusion list. Scanned PDFs need selectable text or clickable links. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
 
+Location-based discovery
+
+ListingFinder uses the selected country or city when building search terms and maps supported countries to the provider's regional settings. It also uses location-specific wording and publisher-reviewed directories. Only routes with free submission evidence appear in Free listings. Open Checked pages to review other candidate URLs.
+
+To enable AI-assisted web discovery, set the server environment variable LISTINGFINDER_OPENAI_API_KEY. This adds an OpenAI web-search pass for the selected markets and category. All cited URLs still go through the normal listing checks. The provider receives the selected markets, category and industry. API usage is billed to your OpenAI project. Set LISTINGFINDER_OPENAI_MODEL to override the default model. The public site can continue using the regional web search and publisher catalog without the AI key.
+
 DA, PA and Spam Score workflow
 
 1. Add your website, choose an industry, and open Locations. India, USA and Global are pinned above the searchable country list. Select the locations you want, then click Find listings. Select USA to choose a state or city, or select UAE to choose a city. Leave the city field at All cities for a wider search.
