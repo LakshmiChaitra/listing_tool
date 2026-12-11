@@ -4,7 +4,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
 #guide{max-width:70ch}
-#pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
+#pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-source-url{flex:1 1 16rem;max-width:39rem}#pricing-source-form{margin:14px 0}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
 .submission-link{display:inline-block;min-width:13rem;max-width:26rem;overflow-wrap:anywhere}
 .backlink-example{display:block;margin-top:4px}.backlink-check{min-width:11rem;margin-top:6px}.backlink-check summary{cursor:pointer}.backlink-check input[type=url]{width:100%;margin-top:6px}.backlink-check p{margin:6px 0}
 .review-button{display:block;margin-top:8px;padding:6px 9px;font-size:12px}.cards{display:flex;gap:14px}.card{flex:1}.card b{display:block;font-size:30px;color:#6ee7cf}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:12px;text-align:left;border-bottom:1px solid #30415a}a{color:#81b8ff}textarea{width:100%}.scroll{overflow:auto}label{margin-right:12px}.search-options{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:14px 0}
@@ -67,9 +67,17 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 </section></div>
 <section id="pricing-view" aria-labelledby="pricing-heading" hidden>
 <h1 id="pricing-heading" tabindex="-1">Link pricing checker</h1>
-<p>Paste up to 8 listing or pricing links, one per line. Each result shows the publisher’s evidence when available.</p>
+<p>Check the links in your search results, or open a public page and check the external links listed in its content.</p>
+<button type="button" id="pricing-current">Check search results</button>
+<form id="pricing-source-form">
+<label for="pricing-source-url">Page with links</label>
+<div class="pricing-toolbar">
+<input id="pricing-source-url" type="text" inputmode="url" required placeholder="https://example.com/directory-list">
+<button type="submit" id="pricing-source-go">Open page and check links</button>
+</div>
+</form>
 <form id="pricing-form">
-<label for="pricing-links">Links to check</label>
+<label for="pricing-links">Or paste links, one per line</label>
 <textarea id="pricing-links" rows="6" required placeholder="https://example.com/add-your-business"></textarea>
 <div class="pricing-toolbar">
 <button type="submit" id="pricing-go">Check link pricing</button>
@@ -166,26 +174,61 @@ cell.textContent='No results match this filter.';
 $('pricing-table').hidden=!pricingRows.length;
 $('pricing-filter-label').hidden=!pricingRows.length;
 }
-async function runPricing(event){
-event.preventDefault();
-const links=[...new Set($('pricing-links').value.split(/\r?\n/).map(link=>link.trim()).filter(Boolean))];
-const status=$('pricing-status'),button=$('pricing-go');
-if(!links.length||links.length>8){status.textContent='Enter 1 to 8 links, one per line.';return}
-button.disabled=true;
-status.textContent='Checking publisher pages…';
-try{
-const result=await fetch('/check-pricing',{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({links})});
+const pricingButtons=['pricing-go','pricing-current','pricing-source-go'];
+function setPricingBusy(busy){
+for(const id of pricingButtons)$(id).disabled=busy;
+}
+async function pricingRequest(path,payload){
+const result=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify(payload)});
 const data=await result.json();
 if(!result.ok)throw Error(data.error||'Could not check link pricing.');
-pricingRows=data.rows;
+return data;
+}
+async function checkPricingLinks(links,note=''){
+const status=$('pricing-status');
+pricingRows=[];
 $('pricing-filter').value='';
 renderPricing();
-status.textContent='Checked '+pricingRows.length+(pricingRows.length===1?' link.':' links.');
-}catch(error){status.textContent=error.message}
-finally{button.disabled=false}
+for(let offset=0;offset<links.length;offset+=8){
+status.textContent='Checked '+pricingRows.length+' of '+links.length+' links…';
+const data=await pricingRequest('/check-pricing',{links:links.slice(offset,offset+8)});
+pricingRows.push(...data.rows);
+renderPricing();
 }
-$('pricing-form').addEventListener('submit',runPricing);
+status.textContent='Checked '+links.length+(links.length===1?' link.':' links.')+(note?' '+note:'');
+}
+async function startPricing(loadLinks){
+const status=$('pricing-status');
+setPricingBusy(true);
+try{
+const {links,note,empty}=await loadLinks();
+if(!links.length){status.textContent=empty||note;return}
+await checkPricingLinks(links,note);
+}catch(error){status.textContent=error.message}
+finally{setPricingBusy(false)}
+}
+$('pricing-form').addEventListener('submit',event=>{
+event.preventDefault();
+startPricing(()=>({
+links:[...new Set($('pricing-links').value.split(/\r?\n/).map(link=>link.trim()).filter(Boolean))],
+empty:'Enter at least one link.'
+}));
+});
+$('pricing-current').addEventListener('click',()=>startPricing(()=>({
+links:[...new Set([...rankedListings(),...rankedListings(paidRows)].map(row=>row['Submission URL']))],
+empty:'Run Find listings first to load links from your search.'
+})));
+$('pricing-source-form').addEventListener('submit',event=>{
+event.preventDefault();
+startPricing(async()=>{
+$('pricing-status').textContent='Opening the page and finding its external links…';
+const result=await pricingRequest('/pricing-page-links',{url:$('pricing-source-url').value.trim()});
+const note=result.total>result.links.length?'The first '+result.links.length+' of '+result.total+' external links were checked.':
+result.links.length?'':'No external links were found in the public page content.';
+return {links:result.links,note};
+});
+});
 $('pricing-filter').addEventListener('change',renderPricing);
 function isExisting(row){
 return existingSites.has(row.Website?.toLowerCase());

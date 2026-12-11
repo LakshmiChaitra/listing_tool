@@ -21,7 +21,7 @@ from engine import (ACTION_PATH, BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGI
                     domain, fetch, reviewed_rows, text, verify)
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
-from pricing import MAX_LINKS, check_price
+from pricing import MAX_LINKS, check_price, discover_links
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 app=Flask(__name__)
@@ -117,7 +117,7 @@ def require_password():
 
 @app.before_request
 def reserve_public_network_slot():
-    if PUBLIC and request.endpoint in ('search', 'backlink_type', 'check_pricing'):
+    if PUBLIC and request.endpoint in ('search', 'backlink_type', 'check_pricing', 'pricing_page_links'):
         if not public_network_slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
         g.public_network_slot = True
@@ -393,6 +393,23 @@ def search():
                        authority_notice=authority_notice, browser_history=BROWSER_HISTORY)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+@app.post('/pricing-page-links')
+def pricing_page_links():
+    payload = request.get_json(silent=True)
+    url = payload.get('url') if isinstance(payload, dict) else None
+    if not isinstance(url, str) or not 0 < len(url.strip()) <= 2048:
+        return jsonify(error='Enter the URL of the public page with links.'), 400
+    try:
+        results, _ = public_results(public_page_pool, discover_links, [url], timeout=12)
+        if results:
+            return jsonify(results[0])
+        return jsonify(error='The page took too long to read.'), 504
+    except ValueError:
+        return jsonify(error='Enter a valid public HTTP or HTTPS address.'), 400
+    except RequestException:
+        return jsonify(error='The public page could not be opened.'), 422
+
+
 @app.post('/check-pricing')
 def check_pricing():
     payload = request.get_json(silent=True)

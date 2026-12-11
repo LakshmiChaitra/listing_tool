@@ -9,6 +9,7 @@ from backlinks import public_host, publisher
 from public_web import fetch_document
 
 MAX_LINKS = 8
+MAX_PAGE_LINKS = 48
 PLACEMENT = (r'(?:business |company |directory |public |basic |standard |starter |website |blog )*'
              r'(?:listings?|submissions?|publishing|uploads?|(?:business |company )profiles?|classified ads?)')
 PRICE = (r'(?:(?:US\$|CA\$|A\$|\$|₹|€|£|USD|AED|QAR|SAR|INR|EUR|GBP)\s*[0-9][0-9,.]*'
@@ -66,12 +67,35 @@ def positive_price(match):
     return bool(re.search(r'[1-9]', re.search(PRICE, match.group(), re.I).group()))
 
 
-def inspect_page(url):
+def read_page(url):
     payload, final, headers = fetch_document(url, complete_html=True)
     page = BeautifulSoup(payload, 'html.parser', from_encoding=headers.get_content_charset())
     section = page.find('main') or page.body or page
     for tag in section.select('script, style, template, noscript, [hidden]'):
         tag.decompose()
+    return section, final
+
+
+def discover_links(value):
+    url = normalize_url(value)
+    section, final = read_page(url)
+    root = publisher(public_host(final))
+    links = {}
+    for a in section.find_all('a', href=True):
+        if a.find_parent(['nav', 'footer', 'aside']) or a.has_attr('download'):
+            continue
+        try:
+            link = normalize_url(urljoin(final, a['href']))
+            if publisher(public_host(link)) == root:
+                continue
+        except ValueError:
+            continue
+        links.setdefault(link, None)
+    return {'links': list(links)[:MAX_PAGE_LINKS], 'total': len(links)}
+
+
+def inspect_page(url):
+    section, final = read_page(url)
     contents = ' '.join(section.stripped_strings)
     required = REQUIRED.search(contents)
     free = next((match for match in FREE.finditer(contents)
