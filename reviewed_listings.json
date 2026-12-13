@@ -605,6 +605,9 @@
       "Ruwais, United Arab Emirates",
       "Sharjah, United Arab Emirates",
       "Umm Al Quwain, United Arab Emirates"
+    ],
+    "countrywide_regions": [
+      "United Arab Emirates"
     ]
   },
   {
@@ -672,6 +675,9 @@
       "Ruwais, United Arab Emirates",
       "Sharjah, United Arab Emirates",
       "Umm Al Quwain, United Arab Emirates"
+    ],
+    "countrywide_regions": [
+      "United Arab Emirates"
     ]
   },
   {
@@ -1098,5 +1104,67 @@
     "all_industries": true,
     "region": "Global",
     "type": "Article Submission"
+  },
+  {
+    "id": "dubai-directory",
+    "region": "Dubai, United Arab Emirates",
+    "additional_regions": [
+      "United Arab Emirates"
+    ],
+    "all_industries": true,
+    "submit": "https://dubaidirectory.com/advertise",
+    "source": "https://dubaidirectory.com/faq",
+    "evidence": "DubaiDirectory offers a free Bronze business listing for Dubai companies.",
+    "requirements": "Select Get started under Listing bronze and register. Submit the Dubai business address, categories and contact details.",
+    "url": "https://dubaidirectory.com/advertise",
+    "checked": "2026-12-13",
+    "type": "Business Listing"
+  },
+  {
+    "id": "uae-business-ae",
+    "region": "United Arab Emirates",
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ],
+    "all_industries": true,
+    "submit": "https://uaebusiness.ae/add-listing",
+    "source": "https://uaebusiness.ae/add-listing",
+    "evidence": "UAEBusiness.ae publishes a free reviewed business profile for companies across the UAE.",
+    "requirements": "Search for the company first, add or claim it, and select the free plan. Enter the emirate and business details.",
+    "url": "https://uaebusiness.ae/add-listing",
+    "checked": "2026-12-13",
+    "type": "Business Listing"
+  },
+  {
+    "id": "link2uae",
+    "region": "United Arab Emirates",
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ],
+    "all_industries": true,
+    "submit": "https://link2uae.com/customer/become-an-agent",
+    "source": "https://link2uae.com/pricing",
+    "evidence": "Link2UAE includes one free directory listing across the UAE, with a website field.",
+    "requirements": "Create an account, pick the free plan, and provide the business category, location and contact details.",
+    "url": "https://link2uae.com/customer/become-an-agent",
+    "checked": "2026-12-13",
+    "type": "Business Listing"
+  },
+  {
+    "id": "d2c-ae-store",
+    "region": "United Arab Emirates",
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ],
+    "industries": [
+      "Retail"
+    ],
+    "submit": "https://www.d2c.ae/showcase/submit",
+    "source": "https://www.d2c.ae/showcase/submit",
+    "evidence": "D2C.ae accepts free submissions of online retail stores for its GCC showcase.",
+    "requirements": "For an authorised representative of a registered store. Provide the store website, company name and trade licence or commercial registration number for private verification.",
+    "url": "https://www.d2c.ae/showcase/submit",
+    "checked": "2026-12-13",
+    "type": "Business Listing"
   }
 ]

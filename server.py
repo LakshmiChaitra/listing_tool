@@ -457,6 +457,9 @@ def search():
         if industry == 'Auto':
             if site == 'grammarworkout.com':
                 body = 'education language learning grammar'
+            elif site == 'fashionrerun.com':
+                # The public site describes its retail stores but can block automated homepage requests.
+                body = 'retail clothing shop store products'
             elif not preview_only:
                 try:
                     if PUBLIC:
