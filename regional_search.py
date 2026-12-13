@@ -5,6 +5,7 @@ from urllib.parse import urljoin, urlsplit
 from requests import RequestException
 
 from backlinks import public_host, publisher
+from engine import US_CITY_REGIONS
 from existing_import import websites_in_text
 from pricing import normalize_url, read_page
 
@@ -36,13 +37,24 @@ DIRECTORY_SIGNAL = re.compile(
     r'|دليل (?:الشركات|الأعمال|التجاري)|أضف شركتك|व्यापार निर्देशिका|बिजनेस लिस्टिंग', re.I,
 )
 ROUNDUP_PATH = re.compile(r'listing-sites|citation-sites|business-director(?:ies|y-sites)|directory-sites|citation-checklist', re.I)
+BRIGHTLOCAL_LOCATIONS = 'https://www.brightlocal.com/resources/top-citation-sites/location/'
+BRIGHTLOCAL_CITY_HEADINGS = {
+    'New York City, New York, USA': 'New York, New York',
+}
 ROUNDUP_SOURCES = {
     'Qatar': ('https://www.4seohelp.com/qatar-business-listing-sites-list/',),
-    'United Arab Emirates': ('https://oshimtara.com/uae-business-citation-checklist/',),
-    'India': ('https://www.4seohelp.com/india-business-listing-sites-list/',),
-    'USA': ('https://www.brightlocal.com/resources/top-citation-sites/location/usa-free/',),
+    'United Arab Emirates': ('https://oshimtara.com/uae-business-citation-checklist/',
+                             'https://mediaiqnetwork.com/free-business-listing-sites-uae/'),
+    'India': ('https://www.4seohelp.com/india-business-listing-sites-list/',
+              'https://www.digitalvidya.com/blog/business-listing-sites/'),
+    'USA': (BRIGHTLOCAL_LOCATIONS + 'usa-free/',),
+    'United Kingdom': (BRIGHTLOCAL_LOCATIONS + 'uk/',),
+    'Canada': (BRIGHTLOCAL_LOCATIONS + 'canada/',),
+    'Global': ('https://www.brightlocal.com/resources/top-citation-sites/general/free-international/',),
 }
-NON_DIRECTORY_HOSTS = {'google', 'bing', 'apple', 'facebook', 'instagram', 'youtube', 'linkedin', 'x', 'twitter', 'reddit'}
+NON_DIRECTORY_HOSTS = {
+    'google', 'bing', 'bingplaces', 'apple', 'facebook', 'instagram', 'youtube', 'linkedin', 'x', 'twitter', 'reddit',
+}
 MAX_LINKS_PER_ROUNDUP = 36
 
 
@@ -50,30 +62,42 @@ def directory_roundups(regions, candidates):
     rounds = {}
     for region in regions:
         country = region.rsplit(', ', 1)[-1]
-        sources = list(ROUNDUP_SOURCES.get(country, ()))
+        sources = [(url, '') for url in ROUNDUP_SOURCES.get(country, ())]
+        if region in US_CITY_REGIONS:
+            city_and_state = BRIGHTLOCAL_CITY_HEADINGS.get(region, region.removesuffix(', USA'))
+            sources.insert(0, (BRIGHTLOCAL_LOCATIONS + 'us-cities/', city_and_state))
+        elif region.endswith(', USA'):
+            state = region.removesuffix(', USA')
+            sources.insert(0, (BRIGHTLOCAL_LOCATIONS + 'us-states/', f'Top {state} Business Listings Sites'))
         for url, market, _, _ in candidates:
-            if market == region and ROUNDUP_PATH.search(urlsplit(url).path) and url not in sources:
-                sources.append(url)
-                if len(sources) == 2:
-                    break
+            if (market == region and ROUNDUP_PATH.search(urlsplit(url).path)
+                    and all(url != source_url for source_url, _ in sources)):
+                sources.append((url, ''))
+                break
         for source in sources:
             rounds.setdefault(source, []).append(region)
     return rounds
 
 
-def roundup_links(url, excluded):
+def roundup_links(url, excluded, *, heading=''):
     try:
         page, final = read_page(url)
     except (RequestException, ValueError):
         return []
     source_domain = publisher(public_host(final))
-    tables = page.select('table td')
+    tables = []
+    for table in page.find_all('table'):
+        if heading:
+            section = table.find_previous('h2')
+            if not section or section.get_text(' ', strip=True).casefold() != heading.casefold():
+                continue
+        tables.extend(table.select('td'))
     links = []
     if tables:
         for cell in tables:
             links.extend(a['href'] for a in cell.select('a[href]:not([download])'))
             links.extend(address.geturl() for _, address in websites_in_text(cell.get_text(' ', strip=True)))
-    else:
+    elif not heading:
         links.extend(a['href'] for a in page.select('a[href]:not([download])')
                      if not a.find_parent(['nav', 'footer', 'aside', 'header']))
     by_site = {}

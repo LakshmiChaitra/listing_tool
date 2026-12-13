@@ -50,6 +50,13 @@ def reviewed_rows(category, regions, excluded, submission_type, *, paid=False):
         if record.get('state_sections'):
             markets.update(selected for selected in regions if selected.endswith(', USA') and selected not in CITY_REGIONS)
         match = next((selected for selected in regions if selected in markets), None)
+        country_coverage = None
+        if (not match and not paid and submission_type == BUSINESS_LISTING
+                and (countries := record.get('countrywide_regions'))):
+            match = next((selected for selected in regions if ', ' in selected
+                          and selected.rsplit(', ', 1)[-1] in countries), None)
+            if match:
+                country_coverage = match.rsplit(', ', 1)[-1]
         if match:
             region = match
         elif not (region == 'Global' and submission_type in GLOBAL_SUBMISSION_TYPES):
@@ -68,6 +75,8 @@ def reviewed_rows(category, regions, excluded, submission_type, *, paid=False):
             'DA': None, 'PA': None, 'Spam score': None,
         }
         evidence = f"Publisher review ({record['checked']}): {record['evidence']} {record['requirements']}"
+        if country_coverage:
+            evidence += f' Accepts businesses in the selected area through its {country_coverage} directory.'
         if paid:
             row.update({'Price (USD)': price['cents'] / 100, 'Billing': price['billing'],
                         'Price evidence': evidence})

@@ -533,6 +533,23 @@ clearSearchResults();
 const savedDomains=[...existingSites];
 const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:submissionType(),
 regions,exclude:'',existing_sites:savedDomains};
+function appendSearchRows(additions,keepCurrent=false){
+const merged=new Map(rows.map(row=>[row.listing_key,row]));
+for(const row of additions){
+const current=merged.get(row.listing_key);
+if(!keepCurrent||!current||current.previously_found)merged.set(row.listing_key,row);
+}
+rows=[...merged.values()];
+if(useBrowserHistory){
+try{
+const key=browserHistory.searchKey(criteria);
+rows=browserHistory.mergeSearch(key,rows);
+browserHistory.saveSearch(key,rows);
+}catch{/* Results remain available without browser storage. */}
+}
+$('count').textContent=eligibleRows().length;
+render();
+}
 activeWebsite=criteria.url;
 $('status').textContent='Searching and checking listing pages…';
 showSearchProgress({stage:'searching'});
@@ -559,16 +576,9 @@ fetch('/search-preview',options)
 .then(preview=>{
 if(activeSearch!==controller||!waitingForLive||!preview)return;
 paidRows=preview.paid_rows??[];
-if(!rows.length)rows=preview.rows;
-if(!rows.length&&!paidRows.length)return;
-try{
-const key=browserHistory.searchKey(criteria);
-rows=browserHistory.mergeSearch(key,rows);
-browserHistory.saveSearch(key,rows);
-}catch{/* The reviewed preview can still be shown. */}
-$('count').textContent=eligibleRows().length;
+if(!preview.rows.length&&!paidRows.length)return;
 $('status').textContent='Showing reviewed options while checking for more listings…';
-render();
+appendSearchRows(preview.rows,true);
 }).catch(()=>{});
 }
 const response=await fetch('/search?stream=1',options);
@@ -576,6 +586,10 @@ const result=await readDiscovery(response,event=>{
 if(activeSearch!==controller)return;
 waitForProgress();
 showSearchProgress(event);
+if(event.rows?.length){
+$('status').textContent='Showing confirmed links while checking for more listings…';
+appendSearchRows(event.rows);
+}
 });
 waitingForLive=false;
 if(activeSearch!==controller)return;
@@ -613,7 +627,7 @@ showSearchOutcome('Here you go!',summary+incomplete);
 }catch(error){
 if(activeSearch!==controller)return;
 const message=error.name==='AbortError'?'Live search took too long.':error.message;
-$('status').textContent=(rows.length||paidRows.length)?message+' The preview is still available.':message;
+$('status').textContent=(rows.length||paidRows.length)?message+' The listings found so far are still available.':message;
 showSearchOutcome('Search interrupted',$('status').textContent);
 }finally{
 waitingForLive=false;

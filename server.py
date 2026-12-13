@@ -332,7 +332,8 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
         if roundup_sources:
             yield {'stage': 'roundups', 'completed': 0, 'total': len(roundup_sources)}
             links, _ = public_results(
-                public_page_pool, lambda url: (url, roundup_links(url, excluded | known_sites)),
+                public_page_pool, lambda source: (source, roundup_links(source[0], excluded | known_sites,
+                                                                          heading=source[1])),
                 roundup_sources, timeout=18,
             )
             for roundup, urls in links:
@@ -355,7 +356,8 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
 
     candidates, duplicates = search_candidates(search_results, excluded, reviewed_options,
                                                submission_type == BUSINESS_LISTING)
-    candidates = [item for item in candidates if item[0] not in roundup_sources]
+    guide_urls = {url for url, _ in roundup_sources}
+    candidates = [item for item in candidates if item[0] not in guide_urls]
     unchecked = 0
     rows = {}
     checked_pages = []
@@ -365,6 +367,7 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
         found, timed_out = public_results(public_page_pool, check_candidate, batch, timeout=20)
         unchecked += timed_out
         verified = dict(found)
+        additions = []
         for candidate in batch:
             link, region, _, _ = candidate
             row = verified.get(candidate)
@@ -377,9 +380,15 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
                 duplicates.add(row['Website'])
             else:
                 outcome = 'Free submission found'
-                rows.setdefault(listing_key(row['Submission URL']), row)
+                key = listing_key(row['Submission URL'])
+                if key not in rows:
+                    rows[key] = row
+                    additions.append(row)
             checked_pages.append({'Page URL': link, 'Search region': region, 'Outcome': outcome})
-        yield {'stage': 'checking', 'completed': offset + len(batch), 'total': len(candidates)}
+        update = {'stage': 'checking', 'completed': offset + len(batch), 'total': len(candidates)}
+        if additions:
+            update['rows'] = preview_rows(attach(additions, include_saved=not PUBLIC))
+        yield update
 
     live_matches = len(rows)
     if not BROWSER_HISTORY:

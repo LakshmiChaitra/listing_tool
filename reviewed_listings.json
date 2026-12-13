@@ -83,7 +83,8 @@
       "Real Estate",
       "Healthcare",
       "Legal",
-      "Finance"
+      "Finance",
+      "Education"
     ],
     "region": "India",
     "type": "Business Listing"
@@ -276,7 +277,10 @@
     "requirements": "Sign in to open the submission form and enter your business details.",
     "all_industries": true,
     "region": "United Arab Emirates",
-    "type": "Business Listing"
+    "type": "Business Listing",
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
   },
   {
     "id": "butte-biz",
@@ -819,6 +823,9 @@
     "all_industries": true,
     "additional_regions": [
       "Dubai, United Arab Emirates"
+    ],
+    "countrywide_regions": [
+      "United Arab Emirates"
     ]
   },
   {
@@ -845,7 +852,10 @@
       "Kuwait",
       "Saudi Arabia"
     ],
-    "state_sections": true
+    "state_sections": true,
+    "countrywide_regions": [
+      "USA"
+    ]
   },
   {
     "id": "brownbook",
@@ -864,6 +874,9 @@
       "India",
       "USA",
       "United Kingdom"
+    ],
+    "countrywide_regions": [
+      "USA"
     ]
   },
   {
@@ -889,7 +902,10 @@
     "region": "USA",
     "type": "Business Listing",
     "all_industries": true,
-    "state_sections": true
+    "state_sections": true,
+    "countrywide_regions": [
+      "USA"
+    ]
   },
   {
     "id": "listallbusiness-us",
@@ -902,6 +918,185 @@
     "region": "USA",
     "type": "Business Listing",
     "all_industries": true,
-    "state_sections": true
+    "state_sections": true,
+    "countrywide_regions": [
+      "USA"
+    ]
+  },
+  {
+    "id": "arabian-talks",
+    "url": "https://www.arabiantalks.com/auth/register",
+    "submit": "https://www.arabiantalks.com/auth/register",
+    "source": "https://www.arabiantalks.com/about-us",
+    "evidence": "ArabianTalks publishes free company listings across Qatar and six other Middle Eastern markets.",
+    "checked": "2026-12-13",
+    "requirements": "Register a business account and supply the company category, local address and contact details.",
+    "all_industries": true,
+    "region": "Qatar",
+    "type": "Business Listing",
+    "additional_regions": [
+      "United Arab Emirates",
+      "Saudi Arabia",
+      "Kuwait",
+      "Oman",
+      "Bahrain",
+      "Jordan"
+    ],
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
+  },
+  {
+    "id": "just-search-uae",
+    "url": "https://justsearch.ae/list-business?plan=free",
+    "submit": "https://justsearch.ae/list-business?plan=free",
+    "source": "https://justsearch.ae/grow",
+    "evidence": "Just Search offers a free business profile across all UAE emirates.",
+    "checked": "2026-12-13",
+    "requirements": "Keep the Free Listing plan selected, enter your UAE business details and submit for review. A trade licence is optional for the free plan.",
+    "all_industries": true,
+    "region": "United Arab Emirates",
+    "type": "Business Listing",
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
+  },
+  {
+    "id": "uae-thrive",
+    "url": "https://uaethrive.com/add-listing",
+    "submit": "https://uaethrive.com/add-listing",
+    "source": "https://uaethrive.com/add-listing",
+    "evidence": "UAEThrive accepts free business submissions from across the Emirates.",
+    "checked": "2026-12-13",
+    "requirements": "Enter the company name, emirate and contact details. Submissions are reviewed before publication.",
+    "all_industries": true,
+    "region": "United Arab Emirates",
+    "type": "Business Listing",
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
+  },
+  {
+    "id": "usa-business-search",
+    "url": "https://usabusinesssearch.com/add-your-business/",
+    "submit": "https://usabusinesssearch.com/add-your-business/",
+    "source": "https://usabusinesssearch.com/add-your-business/",
+    "evidence": "USA Business Search accepts new listings for free in its nationwide directory, which includes a Los Angeles section.",
+    "checked": "2026-12-13",
+    "requirements": "Enter the business name, website, correct city and state. The publisher reviews the submission.",
+    "all_industries": true,
+    "region": "USA",
+    "type": "Business Listing",
+    "countrywide_regions": [
+      "USA"
+    ]
+  },
+  {
+    "id": "get-listed-global",
+    "url": "https://getlistedglobal.com/submission/",
+    "submit": "https://getlistedglobal.com/submission/",
+    "source": "https://getlistedglobal.com/submission/",
+    "evidence": "Get Listed Global publishes basic business listings for free and supports multiple countries.",
+    "checked": "2026-12-13",
+    "requirements": "Use the country and city selectors to enter your actual location, then submit your contact details for review.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Business Listing"
+  },
+  {
+    "id": "localbusiness-global",
+    "url": "https://localbusiness.global/en/add",
+    "submit": "https://localbusiness.global/en/add",
+    "source": "https://localbusiness.global/en/add",
+    "evidence": "Localbusiness.global provides a free public business profile in supported countries.",
+    "checked": "2026-12-13",
+    "requirements": "Choose the country and enter the company category, city and contact details for publisher review.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Business Listing"
+  },
+  {
+    "id": "global-business-listing",
+    "url": "https://www.globalbusinesslisting.org/account/listings/new",
+    "submit": "https://www.globalbusinesslisting.org/account/listings/new",
+    "source": "https://www.globalbusinesslisting.org/about-us",
+    "evidence": "Global Business Listing publishes free company profiles in supported countries.",
+    "checked": "2026-12-13",
+    "requirements": "Create a free account and provide the business’s country and public contact details.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Business Listing"
+  },
+  {
+    "id": "wehelp-india",
+    "url": "https://wehelp.in/user/select-plan",
+    "submit": "https://wehelp.in/user/select-plan",
+    "source": "https://wehelp.in/home/listings/professionals",
+    "evidence": "WeHelp provides a free directory profile for businesses and professional services in India.",
+    "checked": "2026-12-13",
+    "requirements": "Sign in and choose the free listing. Add the correct business category, city and contact details.",
+    "all_industries": true,
+    "region": "India",
+    "type": "Business Listing"
+  },
+  {
+    "id": "zipleaf-india",
+    "url": "https://www.zipleaf.in/Add-Your-Business",
+    "submit": "https://www.zipleaf.in/Add-Your-Business",
+    "source": "https://www.zipleaf.in/",
+    "evidence": "ZipLeaf India offers free business listings across its India directory.",
+    "checked": "2026-12-13",
+    "requirements": "Register on the India edition, then enter the business’s local address and public contact details.",
+    "all_industries": true,
+    "region": "India",
+    "type": "Business Listing"
+  },
+  {
+    "id": "flipsnack-pdf",
+    "url": "https://www.flipsnack.com/pdf-to-flipbook",
+    "submit": "https://www.flipsnack.com/pdf-to-flipbook",
+    "source": "https://help.flipsnack.com/en/free-plan-in-flipsnack",
+    "evidence": "Flipsnack offers free public publishing of PDFs as flipbooks, with free-plan limits and branding.",
+    "checked": "2026-12-13",
+    "requirements": "Create a free account, upload a PDF you can share, then choose Public when publishing.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "PDF Submission"
+  },
+  {
+    "id": "linkedin-pdf",
+    "url": "https://www.linkedin.com/feed/",
+    "submit": "https://www.linkedin.com/feed/",
+    "source": "https://www.linkedin.com/help/linkedin/answer/a519831",
+    "evidence": "LinkedIn allows members to attach PDFs to public posts with a free account.",
+    "checked": "2026-12-13",
+    "requirements": "Sign in, start a post, choose Add a document, upload the PDF and set the audience to Anyone.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "PDF Submission"
+  },
+  {
+    "id": "linkedin-article",
+    "url": "https://www.linkedin.com/article/new/",
+    "submit": "https://www.linkedin.com/article/new/",
+    "source": "https://www.linkedin.com/help/linkedin/answer/a522427",
+    "evidence": "LinkedIn members can publish long-form articles without a paid subscription.",
+    "checked": "2026-12-13",
+    "requirements": "Sign in on desktop, open Write article, and publish an original article following LinkedIn’s content rules.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Article Submission"
+  },
+  {
+    "id": "wordpress-com-article",
+    "url": "https://wordpress.com/start/free/",
+    "submit": "https://wordpress.com/start/free/",
+    "source": "https://wordpress.com/free/",
+    "evidence": "WordPress.com offers a free hosted site for publishing original articles.",
+    "checked": "2026-12-13",
+    "requirements": "Choose a free WordPress.com address, then create and publish a public post from the site dashboard.",
+    "all_industries": true,
+    "region": "Global",
+    "type": "Article Submission"
   }
 ]
