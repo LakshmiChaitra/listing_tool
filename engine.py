@@ -19,7 +19,7 @@ def fetch(u):
 def text(s):
     for tag in s(['script','style','noscript']): tag.decompose()
     return ' '.join(s.stripped_strings)
-CATS={'Education':['education','learning','grammar','language','student','teacher','course','school'], 'Technology':['software','saas','developer','technology','artificial intelligence','api'], 'Healthcare':['health','medical','clinic','patient','therapy'], 'Finance':['finance','accounting','investment','insurance'], 'Real Estate':['property','real estate','housing'], 'Travel':['travel','hotel','tourism'], 'Marketing':['marketing','advertising','seo'], 'Manufacturing':['manufacturing','industrial','supplier'], 'Legal':['legal','lawyer','attorney'], 'Retail':['shop','store','products','shopping']}
+CATS={'Education':['education','learning','grammar','language','student','teacher','course','school'], 'Technology':['software','saas','developer','technology','artificial intelligence','api'], 'Healthcare':['health','medical','clinic','patient','therapy'], 'Finance':['finance','accounting','investment','insurance'], 'Real Estate':['property','real estate','housing'], 'Travel':['travel','hotel','tourism'], 'Marketing':['marketing','advertising','seo'], 'Manufacturing':['manufacturing','industrial','supplier'], 'Legal':['legal','lawyer','attorney'], 'Retail':['shop','store','products','shopping','retail','clothing','apparel','fashion','boutique','thrift']}
 
 SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encoding='utf-8'))
 BUSINESS_LISTING = 'Business Listing'
@@ -51,8 +51,7 @@ def reviewed_rows(category, regions, excluded, submission_type, *, paid=False):
             markets.update(selected for selected in regions if selected.endswith(', USA') and selected not in CITY_REGIONS)
         match = next((selected for selected in regions if selected in markets), None)
         country_coverage = None
-        if (not match and not paid and submission_type == BUSINESS_LISTING
-                and (countries := record.get('countrywide_regions'))):
+        if not match and not paid and (countries := record.get('countrywide_regions')):
             match = next((selected for selected in regions if ', ' in selected
                           and selected.rsplit(', ', 1)[-1] in countries), None)
             if match:
@@ -121,8 +120,9 @@ INFO_PATH = re.compile(r'(?:^|/)(?:blog|news|articles?|help|support|guides?|revi
 REGIONAL_MARKETS = {
     'USA': r'united states|usa|u\.s\.(?:a\.)?', 'United Kingdom': r'united kingdom|great britain|uk',
     'United Arab Emirates': r'united arab emirates|uae|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain|الإمارات|الامارات|دبي|أبوظبي|أبو ظبي|الشارقة',
+    'India': r'india|indian|bharat|भारत|मुंबई|दिल्ली|bengaluru|bangalore|mumbai|new delhi|hyderabad|chennai|pune|kolkata|ahmedabad|jaipur|surat|lucknow|kerala|gujarat|maharashtra',
     'Qatar': r'qatar|doha|قطر|الدوحة|دوحة',
-    'Global': r'worldwide|across the world|global (?:business|supplier) directory|international (?:business|supplier) directory',
+    'Global': r'worldwide|across the world|global (?:business|supplier|company) directory|international (?:business|supplier|company) directory|businesses from around the world|across multiple countries',
 }
 
 

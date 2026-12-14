@@ -1007,7 +1007,14 @@
     "requirements": "Use the country and city selectors to enter your actual location, then submit your contact details for review.",
     "all_industries": true,
     "region": "Global",
-    "type": "Business Listing"
+    "type": "Business Listing",
+    "additional_regions": [
+      "India",
+      "United Arab Emirates"
+    ],
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
   },
   {
     "id": "localbusiness-global",
@@ -1166,5 +1173,171 @@
     "url": "https://www.d2c.ae/showcase/submit",
     "checked": "2026-12-13",
     "type": "Business Listing"
+  },
+  {
+    "id": "classifieds-uae",
+    "url": "https://classifiedsuae.ae/en/new",
+    "submit": "https://classifiedsuae.ae/en/new",
+    "source": "https://classifiedsuae.ae/en/faq",
+    "evidence": "Classifieds UAE accepts free product, service and offer ads from businesses and individuals.",
+    "checked": "2026-12-14",
+    "requirements": "Choose the free plan for an eligible UAE ad. The plan includes one image and a three-day run.",
+    "region": "United Arab Emirates",
+    "type": "Classified Submission",
+    "all_industries": true,
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
+  },
+  {
+    "id": "locanto-uae",
+    "url": "https://www.locanto.ae/",
+    "submit": "https://www.locanto.ae/",
+    "source": "https://www.locanto.ae/g/run/faq/",
+    "evidence": "Locanto offers free classified ads in eligible local categories.",
+    "checked": "2026-12-14",
+    "requirements": "Choose Post free ad, sign in and use the city where you operate. A clickable website field requires a premium account.",
+    "region": "United Arab Emirates",
+    "type": "Classified Submission",
+    "all_industries": true,
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
+  },
+  {
+    "id": "indianyellowpages-classified",
+    "url": "https://www.indianyellowpages.com/post-free-classified-ads.htm",
+    "submit": "https://www.indianyellowpages.com/post-free-classified-ads.htm",
+    "source": "https://www.indianyellowpages.com/post-free-classified-ads.htm",
+    "evidence": "IndianYellowPages offers free ads to businesses in India.",
+    "checked": "2026-12-14",
+    "requirements": "Register the company with an Indian location and mobile number. Choose a category for the product or service.",
+    "region": "India",
+    "type": "Classified Submission",
+    "all_industries": true
+  },
+  {
+    "id": "dubai-style-guest",
+    "url": "https://dubaistyle.ae/write-for-us/",
+    "submit": "https://dubaistyle.ae/write-for-us/",
+    "source": "https://dubaistyle.ae/write-for-us/",
+    "evidence": "Dubai Style invites original fashion and lifestyle pitches by email through its editorial submission process.",
+    "checked": "2026-12-14",
+    "requirements": "Send a relevant idea or draft to the editor. Make it informative and follow the editorial rules on promotion. Publication and link placement are at the editor’s discretion.",
+    "region": "United Arab Emirates",
+    "type": "Guest Posting",
+    "industries": [
+      "Retail"
+    ],
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ]
+  },
+  {
+    "id": "sustainable-fashion-guest",
+    "url": "https://www.thesustainablefashionforum.com/newsroom/write-for-the-sustainable-fashion-forum",
+    "submit": "https://www.thesustainablefashionforum.com/newsroom/write-for-the-sustainable-fashion-forum",
+    "source": "https://www.thesustainablefashionforum.com/newsroom/write-for-the-sustainable-fashion-forum",
+    "evidence": "The Sustainable Fashion Forum invites original freelance pitches on fashion and sustainability.",
+    "checked": "2026-12-14",
+    "requirements": "Pitch a sourced, exclusive article for editorial review. Press releases, shopping tips and sales pitches are ineligible. The publisher controls publication and links.",
+    "region": "Global",
+    "type": "Guest Posting",
+    "industries": [
+      "Retail"
+    ]
+  },
+  {
+    "id": "everybodywiki-company",
+    "url": "https://en.everybodywiki.com/Form:Company",
+    "submit": "https://en.everybodywiki.com/Form:Company",
+    "source": "https://en.everybodywiki.com/Everybodywiki:FAQ",
+    "evidence": "EverybodyWiki provides a company article form for contributors with an account.",
+    "checked": "2026-12-14",
+    "requirements": "Follow the wiki’s editorial rules. Write a neutral, referenced company article. Promotional copy can be removed and publication does not guarantee a website link.",
+    "region": "Global",
+    "type": "Wiki Submission",
+    "all_industries": true
+  },
+  {
+    "id": "indiayp",
+    "url": "https://indiayp.com/pricing",
+    "submit": "https://indiayp.com/pricing",
+    "source": "https://indiayp.com/blogs/how-to-list-your-business-on-indiayp",
+    "evidence": "IndiaYP offers one Indian business listing on its free plan.",
+    "checked": "2026-12-14",
+    "requirements": "Select Start Free, register, and choose the correct category, state, city and locality. The publisher reviews listings.",
+    "region": "India",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "freelistingindia",
+    "url": "https://www.freelistingindia.in/pricing",
+    "submit": "https://www.freelistingindia.in/pricing",
+    "source": "https://www.freelistingindia.in/pricing",
+    "evidence": "FreeListingIndia offers an Indian business profile on its ₹0 plan.",
+    "checked": "2026-12-14",
+    "requirements": "Choose Start free and supply the business category, Indian address and contact information.",
+    "region": "India",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "greatinflux-directory",
+    "url": "https://greatinflux.com/online-business-directory",
+    "submit": "https://greatinflux.com/online-business-directory",
+    "source": "https://greatinflux.com/online-business-directory",
+    "evidence": "GreatInflux accepts free business profiles from India, the UAE and other countries.",
+    "checked": "2026-12-14",
+    "requirements": "Use the submission form and supply your actual business location, category, contacts and photos for review.",
+    "region": "Global",
+    "type": "Business Listing",
+    "all_industries": true,
+    "countrywide_regions": [
+      "United Arab Emirates"
+    ],
+    "additional_regions": [
+      "India",
+      "United Arab Emirates",
+      "USA",
+      "United Kingdom"
+    ]
+  },
+  {
+    "id": "websdocs-business",
+    "url": "https://directory.websdocs.com/submit",
+    "submit": "https://directory.websdocs.com/submit",
+    "source": "https://directory.websdocs.com/submit",
+    "evidence": "WebsDocs Directory offers a free global business profile for a company with a public website.",
+    "checked": "2026-12-14",
+    "requirements": "Enter the business website, review the suggested public details, select the relevant categories and submit for review.",
+    "region": "Global",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "zipleaf-global",
+    "url": "https://www.zipleaf.com/",
+    "submit": "https://www.zipleaf.com/",
+    "source": "https://www.zipleaf.com/",
+    "evidence": "ZipLeaf lets businesses create or claim free profiles in 15 country directories.",
+    "checked": "2026-12-14",
+    "requirements": "Select a supported country, then choose the option to add a business on that edition. Use your actual business location.",
+    "region": "Global",
+    "type": "Business Listing",
+    "all_industries": true
+  },
+  {
+    "id": "indianyellowpages",
+    "url": "https://www.indianyellowpages.com/post-free-classified-ads.htm",
+    "submit": "https://www.indianyellowpages.com/post-free-classified-ads.htm",
+    "source": "https://www.indianyellowpages.com/post-free-classified-ads.htm",
+    "evidence": "IndianYellowPages states that free registration creates a business profile.",
+    "checked": "2026-12-14",
+    "requirements": "Register with the Indian business details and mobile number. The same onboarding supports local product and service ads.",
+    "region": "India",
+    "type": "Business Listing",
+    "all_industries": true
   }
 ]

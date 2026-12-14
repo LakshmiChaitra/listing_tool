@@ -205,10 +205,10 @@ def public_results(pool, action, items, timeout):
         future.cancel()
     return [future.result() for future in futures if future in finished], len(pending)
 
-def search_query(task, backend='duckduckgo,brave,startpage', locale=None):
+def search_query(task, backend='duckduckgo,brave,startpage', locale=None, *, page=1):
     query, region, category, submission_type = task
     try:
-        hits = DDGS(timeout=5).text(query, max_results=16, backend=backend,
+        hits = DDGS(timeout=5).text(query, max_results=16, backend=backend, page=page,
                                   region=locale or provider_locale(region, query))
     except DDGSException as error:
         return [], str(error) != 'No results found.'
@@ -313,6 +313,22 @@ def discovery_events(tasks, excluded, reviewed_options, paid_rows, submission_ty
     roundup_publishers = set()
     known_sites = {row['Website'] for row in reviewed_options}
     if submission_type == BUSINESS_LISTING:
+        # Check another results page for the strongest queries in larger markets.
+        deeper = []
+        for region in regions:
+            if region not in ('India', 'Global'):
+                continue
+            queries = [(task, len(hits)) for task, (hits, _) in zip(tasks, search_results)
+                       if task[1] == region and hits]
+            deeper.extend(task for task, _ in sorted(queries, key=lambda item: -item[1])[:2])
+        if deeper:
+            yield {'stage': 'deeper', 'completed': 0, 'total': len(deeper)}
+            results, timed_out = public_results(
+                public_search_pool, lambda task: search_query(task, page=2), deeper, timeout=15,
+            )
+            search_results.extend(results)
+            failed_queries += timed_out + sum(failed for _, failed in results)
+            total_queries += len(deeper)
         initial, _ = search_candidates(search_results, excluded, reviewed_options, True)
         sites_by_region = {region: set() for region in regions}
         for url, region, _, _ in initial:

@@ -138,7 +138,12 @@ def local_directory_queries(region, market):
     if country == 'India':
         return ['भारत व्यापार निर्देशिका मुफ्त कंपनी लिस्टिंग',
                 'site:.in add business free directory company registration',
-                'India free business database SME supplier company online register']
+                'India free business database SME supplier company online register',
+                'Indian local business directories add your company Mumbai Delhi Bengaluru Chennai',
+                'India free company profiles register business Hyderabad Ahmedabad Jaipur Kolkata']
+    if region == 'Global':
+        return ['international business directory free listing choose your country',
+                'worldwide business directory add a company in multiple countries for free']
     if country == 'Qatar':
         return ['دليل الشركات قطر أضف شركتك',
                 'site:.qa أضف شركتك دليل الشركات',
