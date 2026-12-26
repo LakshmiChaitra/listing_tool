@@ -4,9 +4,9 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parents[1]), str(Path(__file__).parent)]
-import authority
-import server
-import storage
+from listingfinder import authority
+from listingfinder import server
+from listingfinder import storage
 from fake_web import FakeSearch, FakeWeb, install, publishers
 
 port, folder = int(sys.argv[1]), Path(sys.argv[2])

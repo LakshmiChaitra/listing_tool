@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 import requests
 
-from backlinks import publisher
-from regional_search import LOCALES
+from listingfinder.backlinks import publisher
+from listingfinder.regional_search import LOCALES
 
 
 def ai_search_enabled():

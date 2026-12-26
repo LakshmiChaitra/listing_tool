@@ -6,20 +6,20 @@ from datetime import date
 
 import pytest
 
-import discovery
-import knowledge
-import public_web
-import server
-from brief import Brief
-from categories import CATEGORIES
-from discovery import Candidate, DiscoveryRun, Roundup
-from engine import (ELIGIBLE, GONE, INELIGIBLE, IRRELEVANT, LIVE, NO_ROUTE, PREVIOUS, REJECTED, UNCLEAR, UNCONFIRMED, VERIFIED, assess)
+from listingfinder import discovery
+from listingfinder import knowledge
+from listingfinder import public_web
+from listingfinder import server
+from listingfinder.brief import Brief
+from listingfinder.categories import CATEGORIES
+from listingfinder.discovery import Candidate, DiscoveryRun, Roundup
+from listingfinder.engine import (ELIGIBLE, GONE, INELIGIBLE, IRRELEVANT, LIVE, NO_ROUTE, PREVIOUS, REJECTED, UNCLEAR, UNCONFIRMED, VERIFIED, assess)
 from fake_web import FORM, WORLD, FakeSearch, listing_page, publishers
-from queries import Query, expand, plan_queries, too_similar
-from regional_search import roundup_links
-from scoring import WEIGHTS, assess_quality
-from search_provider import OK, SearchPage
-from settings import Limits
+from listingfinder.queries import Query, expand, plan_queries, too_similar
+from listingfinder.regional_search import roundup_links
+from listingfinder.scoring import WEIGHTS, assess_quality
+from listingfinder.search_provider import OK, SearchPage
+from listingfinder.settings import Limits
 
 URL = 'https://directory.com/add-business'
 
@@ -116,7 +116,7 @@ def drain(run):
 
 @pytest.fixture(autouse=True)
 def pools(monkeypatch):
-    import jobs
+    from listingfinder import jobs
     monkeypatch.setattr(server, 'jobs_pools', (jobs.search_pool, jobs.page_pool), raising=False)
 
 

@@ -7,10 +7,10 @@ import time
 import openpyxl
 import pytest
 
-import jobs
-import public_web
-import server
-from exports import complete_report
+from listingfinder import jobs
+from listingfinder import public_web
+from listingfinder import server
+from listingfinder.exports import complete_report
 from fake_web import FakeSearch, listing_page, publishers
 
 BASIC = {'industry': 'General Business', 'regions': ['Global'], 'mode': 'quick'}

@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from threading import Condition, Lock, Thread
 from time import monotonic
 
-import storage
-from discovery import DiscoveryRun
+from listingfinder import storage
+from listingfinder.discovery import DiscoveryRun
 
 log = logging.getLogger('listingfinder.research')
 SAVE_SECONDS = 15

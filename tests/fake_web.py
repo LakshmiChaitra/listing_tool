@@ -3,11 +3,11 @@ from email.message import Message
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-import discovery
-import pricing
-import public_web
-from public_web import PageUnavailable
-from search_provider import EMPTY, NO_BUDGET, OK, SearchPage
+from listingfinder import discovery
+from listingfinder import pricing
+from listingfinder import public_web
+from listingfinder.public_web import PageUnavailable
+from listingfinder.search_provider import EMPTY, NO_BUDGET, OK, SearchPage
 
 FORM = '<form><input name="company_name"><input name="website"><button>Add your business</button></form>'
 WORLD = 'We list businesses from around the world in all industries.'

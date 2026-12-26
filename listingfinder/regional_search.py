@@ -4,11 +4,11 @@ from urllib.parse import urljoin, urlsplit
 
 from requests import RequestException
 
-from backlinks import public_host, publisher
-from engine import US_CITY_REGIONS
-from existing_import import websites_in_text
-from pricing import normalize_url, read_page
-from public_web import require_permission
+from listingfinder.backlinks import public_host, publisher
+from listingfinder.engine import US_CITY_REGIONS
+from listingfinder.existing_import import websites_in_text
+from listingfinder.pricing import normalize_url, read_page
+from listingfinder.public_web import require_permission
 
 LOCALES = {
     'Argentina': 'ar-es', 'Australia': 'au-en', 'Austria': 'at-de', 'Bahrain': 'bh-ar',

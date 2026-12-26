@@ -104,6 +104,19 @@ Saved data
 
 Local data is kept in SQLite files in this folder: research.sqlite3 for research, saved directories and usage, and the existing files for scores and report history. Git ignores them. Saved directories are checked again before they appear as Live verified.
 
+Folders
+
+- Start.bat, Start.command, server.py: start the app
+- listingfinder: the Python code
+- web: the page, its styles and scripts
+- data: built-in lists of places, search words and reviewed listings
+- tools: benchmark.py runs live benchmarks and spends search credits
+- tests: automated tests
+- docs: development progress
+- reports: benchmark and sample reports, kept out of Git
+
+.env and the .sqlite3 databases stay in the main folder, beside server.py.
+
 Render
 
 Deploy render.yaml from the main branch. The service is public, so visitors use your credits. Keep LISTINGFINDER_PUBLIC_RUN_REQUESTS low. On Render's free plan the disk is cleared when the service restarts, which also resets the app's credit count and saved result pages. If you add Brave, set a spending limit in its dashboard. Use DATABASE_URL with PostgreSQL to keep data. The first request after a quiet period takes about a minute. Private hosting can set LISTINGFINDER_PASSWORD.

@@ -1,14 +1,14 @@
 import pytest
 
-import public_web
-import server
-from brief import Brief
-from discovery import DiscoveryRun, plan_queries
-from settings import Limits
-from engine import (BLOCKED, FREE_ONLY, FREE_UPGRADES, GONE, INELIGIBLE, NO_ROUTE, PAID_ONLY, UNCONFIRMED, VERIFIED, assess)
+from listingfinder import public_web
+from listingfinder import server
+from listingfinder.brief import Brief
+from listingfinder.discovery import DiscoveryRun, plan_queries
+from listingfinder.settings import Limits
+from listingfinder.engine import (BLOCKED, FREE_ONLY, FREE_UPGRADES, GONE, INELIGIBLE, NO_ROUTE, PAID_ONLY, UNCONFIRMED, VERIFIED, assess)
 from fake_web import FORM, WORLD, FakeSearch, listing_page
-from regional_search import roundup_links
-from search_provider import OK, SearchPage
+from listingfinder.regional_search import roundup_links
+from listingfinder.search_provider import OK, SearchPage
 
 URL = 'https://directory.com/add-business'
 DUBAI = 'Dubai, United Arab Emirates'

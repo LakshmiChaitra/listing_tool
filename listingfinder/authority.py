@@ -10,10 +10,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
-from database import connect as database_connect
-from engine import BASE
+from listingfinder.database import connect as database_connect
+from listingfinder.paths import DATA, ROOT
 
-DATABASE = BASE / 'authority.sqlite3'
+DATABASE = ROOT / 'authority.sqlite3'
 METRICS = ('DA', 'PA', 'Spam score')
 PROVIDER = 'DAPA Checker (reported Moz metrics)'
 MOZ = 'Moz API'
@@ -84,7 +84,7 @@ def _store(db, records):
 
 
 def observations():
-    snapshots = json.loads((BASE / 'authority_observations.json').read_text())
+    snapshots = json.loads((DATA / 'authority_observations.json').read_text())
     return [
         dict(zip(FIELDS, item))
         for batch in snapshots for result in batch['results']
@@ -158,7 +158,7 @@ def import_csv(content, checked_on='', *, persist=True):
 
 def moz_settings():
     settings = {}
-    config = BASE / '.env'
+    config = ROOT / '.env'
     if config.is_file():
         for line in config.read_text().splitlines():
             key, sep, value = line.partition('=')

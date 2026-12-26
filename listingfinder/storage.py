@@ -2,9 +2,10 @@
 from contextlib import contextmanager
 from pathlib import Path
 
-from database import connect as database_connect
+from listingfinder.paths import ROOT
+from listingfinder.database import connect as database_connect
 
-DATABASE = Path(__file__).with_name('research.sqlite3')
+DATABASE = ROOT / 'research.sqlite3'
 TABLES = (
     '''CREATE TABLE IF NOT EXISTS api_usage (month TEXT, provider TEXT, requests INTEGER, billed INTEGER,
         last_success TEXT, PRIMARY KEY (month, provider))''',

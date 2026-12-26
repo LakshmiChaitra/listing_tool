@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup
 from requests import RequestException
 import tldextract
 
-from public_web import fetch_document
+from listingfinder.public_web import fetch_document
 
 UNKNOWN = 'Unknown'
 LINK_TYPES = {'DoFollow', 'No Follow', UNKNOWN, 'DoFollow (publisher example)', 'No Follow (publisher example)'}

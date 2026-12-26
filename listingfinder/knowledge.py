@@ -2,9 +2,9 @@
 import json
 from datetime import date
 
-import storage
-from brief import GENERAL
-from engine import (ACCESS_BLOCKED, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, LIVE, country_of)
+from listingfinder import storage
+from listingfinder.brief import GENERAL
+from listingfinder.engine import (ACCESS_BLOCKED, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, LIVE, country_of)
 
 LIMIT = 400
 

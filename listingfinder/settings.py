@@ -1,9 +1,10 @@
 """Server-side settings and research budgets. Values come from the environment, or a local .env file that Git ignores."""
 import os
 from dataclasses import asdict, dataclass
-from pathlib import Path
 
-ENV_FILE = Path(__file__).with_name('.env')
+from listingfinder.paths import ROOT
+
+ENV_FILE = ROOT / '.env'
 KEYS = ('LISTINGFINDER_SERPER_API_KEY', 'LISTINGFINDER_SERPER_CREDITS', 'LISTINGFINDER_SERPER_PRICE_PER_1000', 'LISTINGFINDER_SERPER_RESULTS',
         'LISTINGFINDER_SERPER_CACHE_HOURS', 'LISTINGFINDER_SERPER_REQUESTS_PER_SECOND', 'LISTINGFINDER_BRAVE_API_KEY', 'LISTINGFINDER_BRAVE_PRICE_PER_1000', 'LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND',
         'LISTINGFINDER_MONTHLY_REQUESTS', 'LISTINGFINDER_PUBLIC_RUN_REQUESTS',

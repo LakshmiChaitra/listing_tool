@@ -7,12 +7,12 @@ import openpyxl
 import pytest
 from requests import RequestException
 
-import public_web
-import server
-from brief import Brief
-from discovery import DiscoveryRun
+from listingfinder import public_web
+from listingfinder import server
+from listingfinder.brief import Brief
+from listingfinder.discovery import DiscoveryRun
 from fake_web import FakeSearch, listing_page, publishers
-from search_provider import QUOTA
+from listingfinder.search_provider import QUOTA
 
 NO_CATALOG = {'url': 'https://client-site.com', 'industry': 'General Business', 'regions': ['Global'], 'pricing': 'free'}
 
@@ -207,14 +207,14 @@ def test_recheck_uses_the_homepage_when_terms_are_there(client, web, use):
     assert done['verified'] == 1
 
 
-@pytest.mark.parametrize('kind', json.loads((server.BASE / 'submission_types.json').read_text(encoding='utf-8')))
+@pytest.mark.parametrize('kind', json.loads((server.DATA / 'submission_types.json').read_text(encoding='utf-8')))
 def test_every_submission_type_runs(client, use, kind):
     use(FakeSearch())
     assert stream(client, submission_type=kind)[-1]['total_queries'] >= 4
 
 
 def test_ai_discovery_works_alone_and_uses_the_same_checks(client, web, use, monkeypatch):
-    import discovery
+    from listingfinder import discovery
     use()
     urls = publishers(web, 3)
     web.pages['https://paid.com/add-business'] = listing_page('Paid membership required.')

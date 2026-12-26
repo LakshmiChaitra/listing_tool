@@ -1,19 +1,18 @@
-from upgrade import FREE_BUSINESS
+from listingfinder.upgrade import FREE_BUSINESS
 import json, re
 from datetime import date
-from pathlib import Path
 from urllib.parse import unquote, urlsplit, urljoin
 import tldextract
 from bs4 import BeautifulSoup
 from requests import RequestException
-import page_facts as facts
-from page_facts import DIRECTORY as DIRECTORY_HEADING
-from brief import GENERAL, TERMS, Brief
-from categories import CATEGORIES
-from page_facts import Page
-from pricing import INACTIVE_FREE, FREE, PRICE, PRICING_LINK, price_evidence
-from public_web import fetch_html, fetch_permitted
-BASE=Path(__file__).parent
+from listingfinder import page_facts as facts
+from listingfinder.page_facts import DIRECTORY as DIRECTORY_HEADING
+from listingfinder.brief import GENERAL, TERMS, Brief
+from listingfinder.categories import CATEGORIES
+from listingfinder.page_facts import Page
+from listingfinder.paths import DATA
+from listingfinder.pricing import INACTIVE_FREE, FREE, PRICE, PRICING_LINK, price_evidence
+from listingfinder.public_web import fetch_html, fetch_permitted
 extract=tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
 def domain(u):
     x=extract(u); return x.top_domain_under_public_suffix or x.domain
@@ -36,14 +35,14 @@ LIVE, PREVIOUS, ELIGIBLE, ACCESS_BLOCKED, UNVERIFIED, IRRELEVANT, REJECTED = (
     'Live verified', 'Previously verified', 'Eligible, submission needs review', 'Access blocked', 'Unverified',
     'Irrelevant', 'Rejected')
 
-SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encoding='utf-8'))
+SUBMISSION_TYPES = json.loads((DATA / 'submission_types.json').read_text(encoding='utf-8'))
 BUSINESS_LISTING = 'Business Listing'
 LOCAL_SUBMISSION_TYPES = {BUSINESS_LISTING, 'Classified Submission'}
 GLOBAL_SUBMISSION_TYPES = set(SUBMISSION_TYPES) - LOCAL_SUBMISSION_TYPES
 MAP_PROVIDERS = {'google', 'bing'}
 
 
-CITIES = json.loads((BASE / 'cities.json').read_text(encoding='utf-8'))
+CITIES = json.loads((DATA / 'cities.json').read_text(encoding='utf-8'))
 UAE = 'United Arab Emirates'
 US_CITY_REGIONS = {f'{city}, {state}, USA' for state, cities in CITIES['USA'].items() for city in cities}
 UAE_CITY_REGIONS = {f'{city}, {UAE}' for city in CITIES[UAE]}
@@ -64,7 +63,7 @@ OPTIONAL_COST = re.compile(r'\bpaid (?:upgrades?|plans?|features?|additions?|pro
 
 def reviewed_rows(category, regions, excluded, submission_type, *, paid=False):
     rows = []
-    for record in json.loads((BASE / 'reviewed_listings.json').read_text(encoding='utf-8')):
+    for record in json.loads((DATA / 'reviewed_listings.json').read_text(encoding='utf-8')):
         price = record.get('paid_price')
         if paid != (price is not None):
             continue
@@ -308,7 +307,7 @@ def national_coverage(region, page, url):
     return country if named or (parsed.hostname or '').endswith('.' + COUNTRY_DOMAINS.get(country, '?')) else ''
 
 
-COUNTRY_LIST = [name for name in json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))]
+COUNTRY_LIST = [name for name in json.loads((DATA / 'locations.json').read_text(encoding='utf-8'))]
 ANY_COUNTRY = re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(name) for name in COUNTRY_LIST) + r')(?!\w)')
 
 

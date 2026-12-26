@@ -2,7 +2,7 @@
 
 It is separate from DA, PA and Spam Score, which come from an SEO provider.
 """
-from engine import (ACCESS_BLOCKED, ELIGIBLE, FREE_ONLY, FREE_UPGRADES, GENERAL, IRRELEVANT, LIVE, PREVIOUS, PRICE_UNKNOWN,
+from listingfinder.engine import (ACCESS_BLOCKED, ELIGIBLE, FREE_ONLY, FREE_UPGRADES, GENERAL, IRRELEVANT, LIVE, PREVIOUS, PRICE_UNKNOWN,
                     REJECTED, UNVERIFIED)
 
 WEIGHTS = {'Industry relevance': 30, 'Location relevance': 20, 'Submission process': 20, 'Evidence': 15,

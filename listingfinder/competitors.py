@@ -3,8 +3,8 @@ import re
 
 from requests import RequestException
 
-from engine import DIRECTORY_HEADING, domain, fetch_listing
-from page_facts import PROFILE_PATH, NOT_PROFILE, Page, clean
+from listingfinder.engine import DIRECTORY_HEADING, domain, fetch_listing
+from listingfinder.page_facts import PROFILE_PATH, NOT_PROFILE, Page, clean
 
 LISTING, MENTION = 'listing', 'mention'
 

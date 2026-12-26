@@ -10,18 +10,18 @@ from urllib.parse import urlsplit
 
 from requests import RequestException
 
-from ai_discovery import ai_listing_urls, ai_search_enabled
-from brief import Brief
-from categories import BACKLINKS, CATEGORIES
-from competitors import LISTING, confirm_presence
-from engine import (ACCESS_BLOCKED, ACTION_PATH, BLOCKED, BUSINESS_LISTING, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, GONE, INELIGIBLE,
+from listingfinder.ai_discovery import ai_listing_urls, ai_search_enabled
+from listingfinder.brief import Brief
+from listingfinder.categories import BACKLINKS, CATEGORIES
+from listingfinder.competitors import LISTING, confirm_presence
+from listingfinder.engine import (ACCESS_BLOCKED, ACTION_PATH, BLOCKED, BUSINESS_LISTING, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, GONE, INELIGIBLE,
                     INFO_PATH, IRRELEVANT, LIVE, NO_ROUTE, PAID_ONLY, PREVIOUS, REJECTED, UNCLEAR, UNCONFIRMED, UNREACHABLE, UNVERIFIED,
                     VERIFIED, assess, country_of, domain, result)
-from queries import Query, expand, plan_queries, too_similar
-from regional_search import NON_DIRECTORY_HOSTS, ROUNDUP_PATH, directory_roundups, directory_search_hit, roundup_links
-from scoring import assess_quality
-from search_provider import EMPTY, FINAL, NO_BUDGET, OK, RATE_LIMITED, configured_providers
-from settings import Limits, price_per_request, saturation_searches
+from listingfinder.queries import Query, expand, plan_queries, too_similar
+from listingfinder.regional_search import NON_DIRECTORY_HOSTS, ROUNDUP_PATH, directory_roundups, directory_search_hit, roundup_links
+from listingfinder.scoring import assess_quality
+from listingfinder.search_provider import EMPTY, FINAL, NO_BUDGET, OK, RATE_LIMITED, configured_providers
+from listingfinder.settings import Limits, price_per_request, saturation_searches
 
 CHECK_TIMEOUT = 75
 QUEUE_ENOUGH = 40

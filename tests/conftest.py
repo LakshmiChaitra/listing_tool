@@ -9,13 +9,13 @@ from fake_web import FakeWeb, install
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    import authority
-    import discovery
-    import public_web
-    import search_provider
-    import server
-    import storage
-    import usage
+    from listingfinder import authority
+    from listingfinder import discovery
+    from listingfinder import public_web
+    from listingfinder import search_provider
+    from listingfinder import server
+    from listingfinder import storage
+    from listingfinder import usage
     monkeypatch.setattr(discovery, 'PAUSE_SECONDS', 0.01)
     monkeypatch.setattr(server, 'EXPORT_HISTORY', tmp_path / 'history.sqlite3')
     monkeypatch.setattr(authority, 'DATABASE', tmp_path / 'authority.sqlite3')

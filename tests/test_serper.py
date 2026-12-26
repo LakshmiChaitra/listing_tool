@@ -4,14 +4,14 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-import search_provider
-import server
-import usage
-from brief import Brief
-from discovery import DiscoveryRun
+from listingfinder import search_provider
+from listingfinder import server
+from listingfinder import usage
+from listingfinder.brief import Brief
+from listingfinder.discovery import DiscoveryRun
 from fake_web import FakeSearch, publishers
-from search_provider import OK, SearchPage, SerperSearch
-from settings import SERPER, Limits
+from listingfinder.search_provider import OK, SearchPage, SerperSearch
+from listingfinder.settings import SERPER, Limits
 
 DUBAI = 'Dubai, United Arab Emirates'
 
@@ -152,8 +152,8 @@ def test_the_run_moves_on_when_credits_run_out(monkeypatch, web, use):
     provider.parallel = 1
     backup = FakeSearch(publishers(web, 60))
     use(provider, backup)
-    from discovery import DiscoveryRun as Run
-    import jobs
+    from listingfinder.discovery import DiscoveryRun as Run
+    from listingfinder import jobs
     run = Run(Brief(['Global']), limits=Limits(50, 100, 500, 60), listing_key=server.listing_key, providers=[provider, backup])
     for _ in run.execute(jobs.search_pool, jobs.page_pool):
         pass

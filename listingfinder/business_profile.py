@@ -8,10 +8,10 @@ from urllib.parse import urljoin, urlsplit
 from bs4 import BeautifulSoup
 from requests import RequestException
 
-from brief import STOP, TERMS
-from engine import CATS, COUNTRY_DOMAINS, NAMED_COUNTRY, COUNTRY_ALIASES, domain
-from page_facts import Page, clean
-from public_web import fetch_permitted
+from listingfinder.brief import STOP, TERMS
+from listingfinder.engine import CATS, COUNTRY_DOMAINS, NAMED_COUNTRY, COUNTRY_ALIASES, domain
+from listingfinder.page_facts import Page, clean
+from listingfinder.public_web import fetch_permitted
 
 SECTIONS = {
     'about': r'about|company|who-we-are|our-story', 'services': r'services?|solutions|what-we-do', 'products': r'products?|shop|catalog|collections?|store',

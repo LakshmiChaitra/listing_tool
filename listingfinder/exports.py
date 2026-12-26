@@ -10,8 +10,8 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from engine import (CATS, FREE_ONLY, FREE_UPGRADES, LIVE, PREVIOUS, PRICE_INVITATION, PRICE_MEMBERSHIP, PRICE_PAID)
-from upgrade import quality
+from listingfinder.engine import (CATS, FREE_ONLY, FREE_UPGRADES, LIVE, PREVIOUS, PRICE_INVITATION, PRICE_MEMBERSHIP, PRICE_PAID)
+from listingfinder.upgrade import quality
 
 FREE = (FREE_ONLY, FREE_UPGRADES)
 PAID = (PRICE_PAID, PRICE_MEMBERSHIP, PRICE_INVITATION)

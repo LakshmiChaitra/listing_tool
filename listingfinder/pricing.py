@@ -2,19 +2,19 @@
 import json
 import re
 from datetime import date
-from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 from requests import RequestException
 
-from backlinks import public_host, publisher
-from public_web import fetch_document
+from listingfinder.backlinks import public_host, publisher
+from listingfinder.paths import DATA
+from listingfinder.public_web import fetch_document
 
 MAX_LINKS = 8
 MAX_PAGE_LINKS = 600
 REVIEWED_ON = date(2026, 12, 11)
-PRICE_REVIEWS = json.loads(Path(__file__).with_name('pricing_reviews.json').read_text(encoding='utf-8'))
+PRICE_REVIEWS = json.loads((DATA / 'pricing_reviews.json').read_text(encoding='utf-8'))
 PLACEMENT = (r'(?:business |company |directory |public |basic |standard |starter |website |blog )*'
              r'(?:listings?|submissions?|publishing|uploads?|(?:business |company )profiles?|classified ads?)')
 PRICE = (r'(?:(?:US\$|CA\$|A\$|\$|₹|€|£|USD|AED|QAR|SAR|INR|EUR|GBP)\s*[0-9][0-9,.]*'

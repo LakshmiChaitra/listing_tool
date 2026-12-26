@@ -3,9 +3,9 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-from brief import TERMS
-from categories import BACKLINKS, CATEGORIES, COMPETITORS
-from engine import CITIES, CITY_REGIONS, GLOBAL_SUBMISSION_TYPES, SUBMISSION_TYPES, UAE, country_of, is_local
+from listingfinder.brief import TERMS
+from listingfinder.categories import BACKLINKS, CATEGORIES, COMPETITORS
+from listingfinder.engine import CITIES, CITY_REGIONS, GLOBAL_SUBMISSION_TYPES, SUBMISSION_TYPES, UAE, country_of, is_local
 
 TOPICS_PER_TEMPLATE = 4
 FILLER = {'add', 'your', 'a', 'the', 'and', 'in', 'of', 'for', 'to', 'list', 'submit', 'free', 'online', 'site', 'website',

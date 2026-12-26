@@ -7,7 +7,7 @@ import re
 from datetime import date
 from urllib.parse import unquote, urljoin, urlsplit
 
-from brief import GENERAL
+from listingfinder.brief import GENERAL
 
 SPACES = re.compile(r'\s+')
 

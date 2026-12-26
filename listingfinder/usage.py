@@ -2,8 +2,8 @@
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 
-import storage
-from settings import SERPER, monthly_requests, price_per_request, serper_credits
+from listingfinder import storage
+from listingfinder.settings import SERPER, monthly_requests, price_per_request, serper_credits
 
 _lock = Lock()
 _month = {}

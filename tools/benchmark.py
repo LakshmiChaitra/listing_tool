@@ -1,13 +1,16 @@
 """Run the live research benchmarks and save a report for each. This spends real search credits.
 
-python benchmark.py                 show the plan and the most credits it can use
-python benchmark.py --spend 1000    run every benchmark, never using more than 1,000 credits together
-python benchmark.py --spend 100 dubai
+python tools/benchmark.py                 show the plan and the most credits it can use
+python tools/benchmark.py --spend 1000    run every benchmark, never using more than 1,000 credits together
+python tools/benchmark.py --spend 100 dubai
 """
 import argparse
 import json
 import sys
 from pathlib import Path
+
+ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(ROOT))
 
 PLANS = {
     'global': dict(regions=['Global'], industry='General Business', mode='advanced'),
@@ -25,13 +28,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('names', nargs='*', help=', '.join(PLANS))
     parser.add_argument('--spend', type=int, default=0, help='the most search credits all runs may use together')
-    parser.add_argument('--folder', default='reports')
+    parser.add_argument('--folder', default=str(ROOT / 'reports'))
     options = parser.parse_args()
     if unknown := set(options.names) - set(PLANS):
         parser.error(f'Unknown benchmark: {", ".join(sorted(unknown))}')
-    import server
-    from search_provider import keyed_providers
-    from settings import MODES
+    from listingfinder import server
+    from listingfinder.search_provider import keyed_providers
+    from listingfinder.settings import MODES
     chosen = {name: PLANS[name] for name in options.names or PLANS}
     most = sum(MODES[plan['mode']].requests for plan in chosen.values())
     provider = next(iter(keyed_providers()), None)

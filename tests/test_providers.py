@@ -3,11 +3,11 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-import search_provider
-import server
-import settings
-import usage
-from search_provider import BraveSearch, FreeWebSearch, configured_providers
+from listingfinder import search_provider
+from listingfinder import server
+from listingfinder import settings
+from listingfinder import usage
+from listingfinder.search_provider import BraveSearch, FreeWebSearch, configured_providers
 
 DUBAI = 'Dubai, United Arab Emirates'
 

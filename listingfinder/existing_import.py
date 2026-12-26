@@ -13,7 +13,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from engine import extract
+from listingfinder.engine import extract
 
 MAX_IMPORT_BYTES = 5_000_000
 MAX_DOMAINS = 5_000

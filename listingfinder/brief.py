@@ -2,10 +2,11 @@
 import json
 import re
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+
+from listingfinder.paths import DATA
 
 GENERAL = 'General Business'
-TERMS = json.loads(Path(__file__).with_name('query_terms.json').read_text(encoding='utf-8'))
+TERMS = json.loads((DATA / 'query_terms.json').read_text(encoding='utf-8'))
 PRICES = ('any', 'free', 'paid')
 STOP = set('and the for with your our from company companies business businesses services service products product '
            'solutions limited ltd llc inc best top quality'.split())

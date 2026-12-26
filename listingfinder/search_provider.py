@@ -15,10 +15,10 @@ import requests
 from ddgs import DDGS
 from ddgs.exceptions import DDGSException, TimeoutException
 
-import storage
-import usage
-from regional_search import provider_locale
-from settings import BRAVE, SERPER, decimal, positive
+from listingfinder import storage
+from listingfinder import usage
+from listingfinder.regional_search import provider_locale
+from listingfinder.settings import BRAVE, SERPER, decimal, positive
 
 log = logging.getLogger('listingfinder.search')
 
