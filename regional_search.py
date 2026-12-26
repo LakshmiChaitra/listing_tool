@@ -55,7 +55,7 @@ ROUNDUP_SOURCES = {
 NON_DIRECTORY_HOSTS = {
     'google', 'bing', 'bingplaces', 'apple', 'facebook', 'instagram', 'youtube', 'linkedin', 'x', 'twitter', 'reddit',
 }
-MAX_LINKS_PER_ROUNDUP = 36
+MAX_LINKS_PER_ROUNDUP = 150
 
 
 def directory_roundups(regions, candidates):
@@ -82,7 +82,7 @@ def directory_roundups(regions, candidates):
 def roundup_links(url, excluded, *, heading=''):
     try:
         page, final = read_page(url)
-    except (RequestException, ValueError):
+    except ValueError:
         return []
     source_domain = publisher(public_host(final))
     tables = []
@@ -100,6 +100,9 @@ def roundup_links(url, excluded, *, heading=''):
     elif not heading:
         links.extend(a['href'] for a in page.select('a[href]:not([download])')
                      if not a.find_parent(['nav', 'footer', 'aside', 'header']))
+        # Many roundups print the address without linking it.
+        for item in page.select('li, h2, h3, h4'):
+            links.extend(address.geturl() for _, address in websites_in_text(item.get_text(' ', strip=True)))
     by_site = {}
     for value in links:
         try:

@@ -114,9 +114,8 @@ def discover_links(value, heading=''):
     return {'links': list(links)[:MAX_PAGE_LINKS], 'total': len(links)}
 
 
-def inspect_page(url):
-    section, final = read_page(url)
-    contents = ' '.join(section.stripped_strings)
+def price_evidence(contents, source):
+    """Collect free, required-payment and optional-upgrade statements from publisher text."""
     required = REQUIRED.search(contents)
     free = next((match for match in FREE.finditer(contents)
                  if not re.search(r'\b(?:no|not|never|formerly|discontinued)\s+(?:an?\s+)?$', contents[max(0, match.start()-28):match.start()], re.I)
@@ -134,9 +133,14 @@ def inspect_page(url):
     price = next((match for match in offers if not OPTIONAL_PLAN.search(
         contents[max(0, match.start()-12):match.end()])), None)
     upgrade = next(iter(offers), None)
-    evidence = {kind: {'quote': context(match, contents), 'source': final}
+    evidence = {kind: {'quote': context(match, contents), 'source': source}
                 for kind, match in (('free', free), ('required', required), ('price', price), ('upgrade', upgrade)) if match}
-    return evidence, section, final
+    return evidence
+
+
+def inspect_page(url):
+    section, final = read_page(url)
+    return price_evidence(' '.join(section.stripped_strings), final), section, final
 
 
 def antops_free_options():

@@ -2,6 +2,9 @@
 import http.client
 import ipaddress
 import socket
+from functools import lru_cache
+from time import monotonic
+from urllib.robotparser import RobotFileParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from requests import RequestException
@@ -9,6 +12,15 @@ from requests.utils import requote_uri
 
 REDIRECTS = {301, 302, 303, 307, 308}
 MAX_BYTES = 1_500_000
+MAX_SECONDS = 15
+
+
+class PageUnavailable(RequestException):
+    """The site answered, but refused or no longer has the page."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def public_ip(host, port):
@@ -30,9 +42,45 @@ def fetch_html(url):
     return data, final
 
 
+@lru_cache(maxsize=2048)
+def robots_rules(origin):
+    try:
+        data, _, _ = fetch_document(origin + '/robots.txt')
+    except RequestException:
+        return None
+    rules = RobotFileParser()
+    rules.parse(data.decode('utf-8', 'replace').splitlines())
+    return rules
+
+
+def fetch_permitted(url):
+    """Read a page for discovery only where the publisher's robots.txt permits it."""
+    page = urlsplit(url)
+    rules = robots_rules(f'{page.scheme}://{page.netloc}')
+    if rules and not rules.can_fetch('ListingFinder', url):
+        raise PageUnavailable('The publisher asks automated tools not to read this page.', 'robots')
+    return fetch_html(url)
+
+
+def read_body(response, limit, deadline):
+    chunks, size = [], 0
+    while size < limit:
+        if monotonic() > deadline:
+            raise RequestException('The website took too long to respond.')
+        chunk = response.read1(min(65536, limit - size))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    return b''.join(chunks)
+
+
 def fetch_document(url, *, complete_html=False):
+    deadline = monotonic() + MAX_SECONDS
     try:
         for _ in range(5):
+            if monotonic() > deadline:
+                raise RequestException('The website took too long to respond.')
             page = urlsplit(url)
             host = page.hostname
             if page.scheme not in ('http', 'https') or not host or page.username is not None:
@@ -57,17 +105,20 @@ def fetch_document(url, *, complete_html=False):
                         url = urljoin(url, response.getheader('Location'))
                         continue
                     if not 200 <= response.status < 300:
-                        raise RequestException(f'Website returned HTTP {response.status}.')
+                        raise PageUnavailable(f'Website returned HTTP {response.status}.', response.status)
                     if response.getheader('Content-Encoding', 'identity') != 'identity':
                         raise RequestException('Unsupported webpage encoding.')
                     if complete_html and response.headers.get_content_type() not in ('text/html', 'application/xhtml+xml'):
                         raise RequestException('The response is not HTML.')
-                    data = response.read(MAX_BYTES + 1 if complete_html else MAX_BYTES)
+                    data = read_body(response, MAX_BYTES + 1 if complete_html else MAX_BYTES, deadline)
                     if complete_html and (len(data) > MAX_BYTES or response.length):
                         raise RequestException('The webpage could not be fully inspected.')
                     return data, url, response.headers
             finally:
                 connection.close()
+    except RequestException:
+        # RequestException is an OSError; keep its status and message.
+        raise
     except (OSError, ValueError, http.client.HTTPException) as error:
         raise RequestException('The website could not be read.') from error
     raise RequestException('Too many website redirects.')

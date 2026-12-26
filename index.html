@@ -10,6 +10,9 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 #existing-panel textarea{display:block;margin:10px 0}
 #existing-panel summary{cursor:pointer}
 #results{scroll-margin-top:16px}
+.search-options .target-field{margin:0}.target-field select{margin-left:6px}
+.verification{min-width:12rem}.verification small{display:block;margin-top:3px}.verification .needs-review{color:#ffd27a}.verification .live{color:#6ee7cf}
+#run-result{margin:12px 0 0;color:#e5edf9}#run-result[hidden]{display:none}
 .result-number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #guide{max-width:70ch}
 #pricing-links{display:block;margin:8px 0;max-width:52rem}#pricing-source-url,#pricing-section{flex:1 1 16rem;max-width:39rem}#pricing-source-form>label{display:block;margin:8px 0 4px}#pricing-source-form{margin:14px 0}#pricing-status{min-height:1em}.pricing-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pricing-evidence{margin:0 0 8px;max-width:65ch}.pricing-evidence a{display:inline-block}
@@ -32,7 +35,8 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <button type="button" data-view="pricing" onclick="openPricing()">Link checker</button>
 </div>
 <div id="submission-nav" role="group" aria-label="Submission types"></div>
-</nav></div></header><main><div id="discovery-view"><h1 id="discovery-heading">Find listings</h1><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select>
+</nav></div></header><main><div id="discovery-view"><h1 id="discovery-heading">Find listings</h1><section><input id="url" type="url" aria-label="Website URL" placeholder="Enter website URL"><button id="go" onclick="run()">Find listings</button> <button id="stop" type="button" onclick="stopSearch()" hidden>Stop</button><div class="search-options"><select id="industry" aria-label="Industry"><option>Auto</option><option>General Business</option><option>Marketing</option><option>Technology</option><option>Real Estate</option><option>Manufacturing</option><option>Healthcare</option><option>Finance</option><option>Education</option><option>Legal</option><option>Retail</option><option>Travel</option></select>
+<label class="target-field" for="target">Target <select id="target"><option value="50">50 listings</option><option value="100">100 listings (deeper search)</option></select></label>
 <details id="locations">
 <summary>Locations <small id="location-selection"></small></summary>
 <div class="location-menu">
@@ -61,20 +65,25 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 <label>Upload Excel, PDF, CSV or TXT <input type="file" id="existing-file" accept=".xlsx,.pdf,.csv,.txt"></label>
 <p id="existing-status" role="status"></p>
 </details><p id="status" role="status">Ready to search.</p></section><div class="search-summary" id="search-summary" hidden>
-<span><b id="free-count">—</b> Free listings</span>
+<span><b id="free-count">—</b> Verified matches</span>
+<span><b id="pending-count">—</b> Need review</span>
+<span><b id="searches">—</b> Searches run</span>
 <span><b id="count">—</b> Meet SEO cutoffs</span>
-<span><b id="checked">—</b> Pages checked</span>
+<span><b id="checked">—</b> Candidates checked</span>
 <span><b id="dupes">—</b> Excluded domains</span>
 </div><section id="results">
+<p id="run-result" role="status" hidden></p>
 <h2 id="heading">Free listings</h2><p id="guide"></p><p id="quality-status" role="status" hidden></p>
 <div class="results-tools">
 <label for="result-view">Show <select id="result-view">
 <option value="all">Free listings</option>
 <option value="paid">Paid under $5</option>
+<option value="pending">Needs review</option>
 <option value="checked">Checked pages</option>
 <option value="qualified">Qualified listings</option>
 <option value="new">New for Excel</option>
 </select></label>
+<button id="find-more" type="button" onclick="run(true)" hidden>Find more</button>
 <button id="copy-links" type="button" onclick="copySubmissionUrls()" hidden>Copy all submission URLs</button>
 <button id="export" onclick="download()">Export new listings to Excel</button>
 </div>
@@ -148,6 +157,7 @@ nav button[aria-current="true"]{background:#293e67;border-color:#81b8ff}
 let existingUploadInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
 let activeSearch=null,submissionTab='';
+let pendingRows=[],currentRun=null,stopped=false;
 let pricingRows=[],antopsFreeLoaded=false,antopsFreeLoading=false;
 const $=id=>document.getElementById(id);
 const MIN_DA=20;
@@ -159,7 +169,8 @@ const businessLinkExamples={
 'qatarloving.com':{type:'DoFollow',url:'https://www.qatarloving.com/business/company/view/doha-team-trading',checked:'2026-12-10'},
 };
 const views={
-all:['Free listings','Free submission options for your website, industry, and selected locations.'],
+all:['Free listings','Verified free submission options for your website, industry, and selected locations. Live check means the publisher page was read in this search. Publisher review shows the date of the last manual review.'],
+pending:['Needs review','Possible opportunities that are blocked, unreadable or unclear. These are left out of the verified count. Open each page to decide.'],
 checked:['Checked pages','Every search page checked in this run, including pages where a free submission could not be confirmed.'],
 paid:['Paid under $5','Publisher-listed prices below US$5 per charge, before any taxes. Check the billing period and current price before paying.'],
 qualified:['Qualified listings','Submission links that meet your SEO score requirements.'],
@@ -179,7 +190,7 @@ const previous=submissionType();
 submissionTab=type;
 $('discovery-heading').textContent=type||'Find listings';
 if(submissionType()===previous){view(mode);return}
-if(activeSearch){activeSearch.abort();activeSearch=null;$('go').disabled=false}
+if(activeSearch){activeSearch.abort();activeSearch=null;setSearching(false)}
 $('search-popup').hidden=true;
 clearSearchResults();
 $('status').textContent='Ready to search.';
@@ -362,10 +373,13 @@ render();
 }
 function render(){
 const t=$('table'),state=$('quality-status');
-const candidates=rankedListings();
-const eligible=candidates.filter(row=>qualifies(seoQuality(row)));
+const ranked=rankedListings();
+const candidates=ranked.filter(row=>!needsReview(row)).sort((a,b)=>routeScore(b)-routeScore(a));
+const review=[...ranked.filter(needsReview),...pendingRows.filter(row=>!isExisting(row))];
+const eligible=ranked.filter(row=>qualifies(seoQuality(row)));
 const visible={
 all:candidates,
+pending:review,
 checked:checkedPages,
 paid:rankedListings(paidRows),
 qualified:eligible,
@@ -382,7 +396,7 @@ paid:'No matching paid listings with a published price under US$5 were found.',
 qualified:'No listings meet the SEO score requirements. Open Free listings to see every free submission link found.',
 new:eligible.length?'The qualified listings in this search were already exported.':'No listings qualify for Excel in this search.',
 free:'No listings confirmed yet. Use Confirm free & eligible in Qualified listings.',
-pending:'No qualified listings are awaiting confirmation.',
+pending:'Nothing is waiting for review in this search.',
 unscored:'No listings are waiting for SEO scores.',
 rejected:'No listings failed an SEO score cutoff.',
 metrics:'No listing scores to show.',
@@ -396,20 +410,24 @@ $('search-summary').hidden=!searched&&!rows.length&&!paidRows.length;
 $('copy-links').hidden=!showCopy;
 $('copy-links').textContent=checkedView?'Copy checked page URLs':'Copy all submission URLs';
 $('copy-status').hidden=!showCopy||!$('copy-status').textContent;
-const showFreeTools=mode!=='paid'&&!checkedView;
+const showFreeTools=!['paid','pending'].includes(mode)&&!checkedView;
+$('find-more').hidden=!currentRun?.can_continue;
 for(const id of ['export','exportstatus','free-thresholds'])$(id).hidden=!showFreeTools;
 $('export').disabled=exportInProgress||!eligible.some(row=>!row.downloaded);
 if(searched||rows.length){
-$('free-count').textContent=candidates.length;
+$('free-count').textContent=candidates.filter(row=>!row.previously_found).length;
+$('pending-count').textContent=review.length;
 $('count').textContent=eligible.length;
 }
 t.replaceChildren();
 t.hidden=!visible.length;
 $('sort-order').hidden=t.hidden||!showFreeTools;
+$('sort-order').textContent=mode==='all'?'Live-checked listings with a direct submission page first, then by SEO scores.':'Qualified listings first, then highest PA, highest DA, and lowest Spam Score to break ties.';
 if(t.hidden)return;
-const cols=checkedView?['Page URL','Search region','Outcome']:
+const cols=checkedView?['Page URL','Search region','Outcome','Reason']:
+mode==='pending'?['Submission URL','Search region','Pricing status','Reason','DA','PA','Spam score']:
 mode==='paid'?['Submission URL','Price (USD)','Billing','Search region','Price evidence','DA','PA','Spam score']:
-['Submission URL','Submission Type','Category','Search region','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status',...(mode==='all'?['Link type']:[])];
+['Submission URL','Submission Type','Category','Search region','Verification','Free evidence','DA','PA','Spam score','SEO quality','Review status','Excel status',...(mode==='all'?['Link type']:[])];
 const header=t.insertRow();
 const serialHeader=document.createElement('th');
 serialHeader.scope='col';
@@ -428,6 +446,11 @@ const serial=tr.insertCell();
 serial.className='result-number';
 serial.textContent=index+1;
 cols.forEach(k=>{let c=tr.insertCell();if(k==='Submission URL'||k==='Page URL'){let a=document.createElement('a');a.href=r[k];a.textContent=r[k];a.className='submission-link';a.target='_blank';a.rel='noopener noreferrer';c.append(a);if(r.previously_found){const note=document.createElement('small');note.textContent=' · Previously found';c.append(note)}
+}else if(k==='Verification'){renderVerification(c,r)
+}else if(k==='Reason'){
+c.textContent=(r.Reason??r.Status??'')+' ';
+if(r['Evidence URL']&&r['Evidence URL']!==(r['Page URL']??r['Submission URL']))c.append(pricingLink(r['Evidence URL'],'Evidence'));
+}else if(k==='Search region'){c.textContent=r['Locations served']?.length?r['Locations served'].join(' · '):r[k]??'N/A'
 }else if(k==='Review status'){
 c.textContent=reviewStatus(r);
 if(eligible.includes(r)&&r['Metric provider']&&r['Metric date']&&(!r['Free confirmed']||!r['Eligibility confirmed'])){
@@ -443,9 +466,28 @@ else if((k==='Free evidence'||k==='Price evidence')&&r['Evidence URL']){c.textCo
 c.textContent=r[k]==null?'N/A':(k==='Spam score'?r[k]+'%':r[k]);
 if(k==='PA'&&r[k]!=null&&r['PA scope']==='Homepage'){let scope=document.createElement('small');scope.textContent=' (home)';c.append(scope)}
 c.title=[r['Metric provider'],r['Metric date'],k==='PA'?r['PA URL']:'',r[k]==null?'Provider value unavailable.':''].filter(Boolean).join(' · ');
-}else c.textContent=r[k]??'N/A'})})}async function copySubmissionUrls(){
+}else c.textContent=r[k]??'N/A'})})}function renderVerification(cell,row){
+cell.className='verification';
+const state=document.createElement('span');
+const kind=row.previously_found?'Found in an earlier search':row.Verification??'Publisher review';
+state.textContent=kind+(row['Checked on']?' · '+row['Checked on']:'');
+state.className=needsReview(row)?'needs-review':kind==='Live check'?'live':'';
+cell.append(state);
+for(const detail of [row['Pricing status'],row['Submission route'],row['Match reason'],needsReview(row)?row.Status:'']){
+if(!detail)continue;
+const note=document.createElement('small');
+note.textContent=detail;
+cell.append(note);
+}
+}
+function needsReview(row){return row.Verification==='Needs review'}
+function routeScore(row){
+if(row.previously_found)return 0;
+return 1+(row.Verification==='Live check'?2:0)+(row['Submission route']==='Publisher account needed'?0:1);
+}
+async function copySubmissionUrls(){
 const checkedView=mode==='checked';
-const links=checkedView?checkedPages.map(row=>row['Page URL']):rankedListings().map(row=>row['Submission URL']);
+const links=checkedView?checkedPages.map(row=>row['Page URL']):rankedListings().filter(row=>!needsReview(row)).map(row=>row['Submission URL']);
 const urls=[...new Set(links)];
 const status=$('copy-status');
 try{
@@ -460,23 +502,43 @@ function clearSearchResults(){
 rows=[];
 paidRows=[];
 checkedPages=[];
+pendingRows=[];
+currentRun=null;
+$('run-result').hidden=true;
 searched=false;
 activeWebsite='';
 linkChecks=new Map();
-for(const id of ['checked','free-count','count','dupes'])$(id).textContent='—';
+for(const id of ['checked','free-count','count','dupes','pending-count','searches'])$(id).textContent='—';
 $('exportstatus').textContent='';
 $('copy-status').textContent='';
 }
 function showSearchProgress(event){
 const progress=$('search-progress');
-const label={searching:'Searching for listing sites',retrying:'Retrying related searches',deeper:'Looking for more local directory sources',roundups:'Reading directory roundups',ai:'Looking for more sites with AI',checking:'Checking submission pages'}[event.stage];
+const label={searching:'Searching for listing sites',roundups:'Reading directory roundups',checking:'Checking submission pages'}[event.stage];
 $('search-popup-title').textContent='Finding listings…';
-$('search-popup-text').textContent=event.total?label+' ('+event.completed+' of '+event.total+')':label+'…';
-if(event.total){progress.max=event.total;progress.value=event.completed}
+$('search-popup-text').textContent=event.target?label+'… '+event.verified+' of '+event.target+' verified · '+event.pages_checked+' candidates checked · '+event.searches+(event.searches===1?' search':' searches')+' run':label+'…';
+if(event.target){progress.max=event.target;progress.value=Math.min(event.verified,event.target);showCounts(event)}
 else progress.removeAttribute('value');
 progress.hidden=false;
 $('search-popup-actions').hidden=true;
 $('search-popup').hidden=false;
+}
+function showCounts(event){
+$('search-summary').hidden=false;
+$('free-count').textContent=event.verified;
+$('pending-count').textContent=event.pending;
+$('searches').textContent=event.searches;
+$('checked').textContent=event.pages_checked;
+}
+function setSearching(busy){
+$('go').disabled=busy;
+$('find-more').disabled=busy;
+$('stop').hidden=!busy;
+}
+function stopSearch(){
+if(!activeSearch)return;
+stopped=true;
+activeSearch.abort();
 }
 function showSearchOutcome(title,message){
 $('search-popup-title').textContent=title;
@@ -517,23 +579,28 @@ onProgress(event);
 }finally{reader.releaseLock()}
 throw Error('The live search ended before results were ready.');
 }
-async function run(){
+async function run(more=false){
+if(activeSearch)return;
+const previousRun=more?currentRun:null;
+if(more&&!previousRun)return;
 if(existingUploadInProgress){$('status').textContent='Wait for the existing-list upload to finish.';return}
 const regions=selectedLocations();
-if(!regions.length){$('status').textContent='Select a country, state, city, or Global.';$('locations').open=true;return}
-if(!$('url').value.trim()){$('status').textContent='Enter a website URL.';return}
-$('go').disabled=true;
+if(!more&&!regions.length){$('status').textContent='Select a country, state, city, or Global.';$('locations').open=true;return}
+if(!more&&!$('url').value.trim()){$('status').textContent='Enter a website URL.';return}
 const controller=new AbortController();
 activeSearch=controller;
+stopped=false;
+setSearching(true);
 if($('exclude').value!==[...existingSites].join('\n')){
 const saved=await saveExisting();
 if(activeSearch!==controller)return;
-if(!saved){activeSearch=null;$('go').disabled=false;return}
+if(!saved){activeSearch=null;setSearching(false);return}
 }
-clearSearchResults();
+const kept=rows;
+if(!more)clearSearchResults();
 const savedDomains=[...existingSites];
-const criteria={url:$('url').value.trim(),industry:$('industry').value,submission_type:submissionType(),
-regions,exclude:'',existing_sites:savedDomains};
+const criteria=more?{...previousRun.criteria,existing_sites:savedDomains}:{url:$('url').value.trim(),industry:$('industry').value,submission_type:submissionType(),
+regions,exclude:'',existing_sites:savedDomains,target:Number($('target').value)};
 function appendSearchRows(additions,keepCurrent=false){
 const merged=new Map(rows.map(row=>[row.listing_key,row]));
 for(const row of additions){
@@ -552,7 +619,7 @@ $('count').textContent=eligibleRows().length;
 render();
 }
 activeWebsite=criteria.url;
-$('status').textContent='Searching and checking listing pages…';
+$('status').textContent=more?'Looking for more listings…':'Searching and checking listing pages…';
 showSearchProgress({stage:'searching'});
 let timer;
 function waitForProgress(){
@@ -570,8 +637,10 @@ if(rows.length)$('status').textContent='Showing saved listings while checking fo
 }catch{/* A live search can still run when browser storage is unavailable. */}
 }
 view(['paid','checked'].includes(mode)?mode:'all');
-const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(criteria),signal:controller.signal};
-if(useBrowserHistory){
+const known=rows.filter(row=>row.previously_found).slice(0,200).map(row=>({url:row['Submission URL'],region:row['Search region']}));
+const post=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+const options=post(criteria);
+if(useBrowserHistory&&!more){
 fetch('/search-preview',options)
 .then(response=>response.ok?response.json():null)
 .then(preview=>{
@@ -582,10 +651,23 @@ $('status').textContent='Showing reviewed options while checking for more listin
 appendSearchRows(preview.rows,true);
 }).catch(()=>{});
 }
-const response=await fetch('/search?stream=1',options);
+const request=more?{...criteria,continue_run:previousRun.id}:{...criteria,known};
+let response=await fetch('/search?stream=1',post(request));
+// A stopped search needs a moment to finish its last checks.
+for(let wait=0;more&&response.status===409&&wait<5;wait++){
+await new Promise(resolve=>setTimeout(resolve,1000));
+response=await fetch('/search?stream=1',post(request));
+}
+if(more&&response.status===410){
+// The server no longer has this run. Start again and recheck what is already here.
+const links=kept.map(row=>({url:row['Submission URL'],region:row['Search region']})).slice(0,200);
+$('status').textContent='The earlier search expired. Starting again with your current results…';
+response=await fetch('/search?stream=1',post({...criteria,known:links}));
+}
 const result=await readDiscovery(response,event=>{
 if(activeSearch!==controller)return;
 waitForProgress();
+if(event.run_id)currentRun={id:event.run_id,criteria,can_continue:true};
 showSearchProgress(event);
 if(event.rows?.length){
 $('status').textContent='Showing confirmed links while checking for more listings…';
@@ -595,7 +677,10 @@ appendSearchRows(event.rows);
 waitingForLive=false;
 if(activeSearch!==controller)return;
 const messages=['Industry: '+result.category,result.notice];
-rows=result.rows;
+const finished=new Set(result.rows.map(row=>row.listing_key));
+rows=more?[...result.rows,...kept.filter(row=>!finished.has(row.listing_key)&&row.previously_found)]:result.rows;
+pendingRows=result.pending_rows??[];
+currentRun={id:result.run_id,criteria,can_continue:result.can_continue};
 paidRows=result.paid_rows??[];
 checkedPages=result.checked_pages??[];
 useBrowserHistory=result.browser_history;
@@ -607,35 +692,40 @@ browserHistory.saveSearch(key,rows);
 }catch(error){messages.push(error.message)}
 }
 searched=true;
-$('checked').textContent=result.checked;
+$('checked').textContent=result.pages_checked;
+$('searches').textContent=result.searches;
+$('run-result').textContent=result.message;
+$('run-result').hidden=false;
 $('count').textContent=eligibleRows().length;
 $('dupes').textContent=result.duplicates;
 if(result.failed_queries===result.total_queries)messages.push('Live search is unavailable.');
 else if(result.failed_queries)messages.push(result.failed_queries+' of '+result.total_queries+' live queries did not finish.');
 if(result.unchecked)messages.push(result.unchecked+' listing pages did not finish verification.');
-if(result.reviewed)messages.push('Includes '+result.reviewed+' publisher-reviewed opportunities.');
+const reviewedRows=result.rows.filter(row=>row.Verification==='Publisher review'&&!row.previously_found).length;
+if(reviewedRows)messages.push('Includes '+reviewedRows+' publisher-reviewed opportunities.');
 if(result.roundup_publishers)messages.push('Roundups supplied '+result.roundup_publishers+' candidate sites.');
 if(result.web_candidates===0)messages.push('Web search found no additional candidates.');
 if(result.web_candidates>0&&Number.isInteger(result.live_matches))messages.push('Checked '+result.web_candidates+' candidate pages and confirmed '+result.live_matches+' matches.');
 
 $('status').textContent=messages.filter(Boolean).join(' · ');
 render();
-const free=rankedListings().length,paid=rankedListings(paidRows).length;
-const summary='Found '+free+' free '+(free===1?'listing':'listings')+
-(paid?' and '+paid+' paid '+(paid===1?'option':'options')+' under $5':'')+'.';
-const incomplete=result.failed_queries||result.unchecked?' Some searches or checks did not finish.':'';
-showSearchOutcome('Here you go!',summary+incomplete);
+const paid=rankedListings(paidRows).length;
+const summary=result.message+(paid?' '+paid+' paid '+(paid===1?'option':'options')+' under $5.':'')+(result.can_continue?' Select Find more to continue.':'');
+showSearchOutcome(result.stop_reason==='target'?'Target reached':'Search finished',summary);
 }catch(error){
 if(activeSearch!==controller)return;
-const message=error.name==='AbortError'?'Live search took too long.':error.message;
+const message=stopped?'Search stopped.':error.name==='AbortError'?'Live search took too long.':error.message;
+if(rows.length)searched=true;
+render();
 $('status').textContent=(rows.length||paidRows.length)?message+' The listings found so far are still available.':message;
-showSearchOutcome('Search interrupted',$('status').textContent);
+showSearchOutcome(stopped?'Search stopped':'Search interrupted',$('status').textContent);
 }finally{
 waitingForLive=false;
 clearTimeout(timer);
 if(activeSearch===controller){
 activeSearch=null;
-$('go').disabled=false;
+setSearching(false);
+render();
 }
 }
 }

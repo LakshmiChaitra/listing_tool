@@ -48,7 +48,9 @@ const browserHistory = (() => {
         const earlier = read(key, []);
         const merged = new Map(current.map(row => [row.listing_key, row]));
         for (const row of earlier) {
-            if (!merged.has(row.listing_key)) {
+            // A directory counts once, even when an earlier search saved a different page on it.
+            const listed = row['Submission Type'] === 'Business Listing' && current.some(item => item.Website === row.Website);
+            if (!merged.has(row.listing_key) && !listed) {
                 merged.set(row.listing_key, {...row, previously_found: true});
             }
         }

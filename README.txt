@@ -1,16 +1,39 @@
 Double-click Start.command on macOS, or run bash Start.command from Terminal. The launcher installs missing Python dependencies and opens the local page when the server is ready. Leave the Terminal window open while using ListingFinder.
 
-Choose a submission category from the tabs beside Find listings and Link checker. Find listings starts with Business Listing. The progress popup reports searches and page checks, then shows the result count. Use Free listings for matching free submission links or Checked pages for every candidate the search attempted to verify.
+Choose a submission category from the tabs beside Find listings and Link checker. Find listings starts with Business Listing. The progress popup reports searches and page checks, then shows the result count. Use Free listings for verified free submission links, Needs review for unclear candidates, or Checked pages for every candidate the search attempted to verify.
 
 Auto detects the industry from the homepage when available. If the homepage is unavailable, choose an industry to narrow the search. The default Grammar Workout domain has saved Education notes. Where available, dated publisher references appear alongside live results. Select Global to include worldwide business directories. PDF and Article Submission also show reviewed worldwide publishing platforms. They remain Pending until independent metrics and confirmation are imported.
 
 DA, PA, and Spam Score are available through CSV import. Use Existing listings to paste sites or upload an Excel (.xlsx), PDF, CSV or TXT list. Excel and PDF imports read website addresses and clickable links, then add their domains to the exclusion list. Scanned PDFs need selectable text or clickable links. Saved domains and their subdomains are skipped in search and Excel. The list is stored in the browser.
 
+Target and results
+
+Choose a target of 50 or 100 listings. 100 runs a deeper search. The target counts unique free listings whose publisher page supports the result. If a search ends early, the line above the results gives the actual count, the reason, and how many candidates need review. Select Stop to end a search and keep what it found. Select Find more to continue the same search without repeating finished work. The server keeps a search for 30 minutes. After that, Find more starts again and rechecks the listings you already have.
+
+The Verification column shows where each result comes from:
+- Live check: the publisher's page was read in this search and shows a submission route, a free option, and support for your location and industry.
+- Publisher review: a saved review with its date. The submission page was online in this search.
+- Found in an earlier search: saved from a previous run and not confirmed again. Left out of the count.
+- Needs review: the page is blocked, unreadable, or no longer matches its review. Left out of the count.
+
+Free with optional upgrades means a free listing is published beside paid extras. Free trials and generic free accounts do not count as free listings. Needs review also lists new candidates with a submission page but unclear terms. Checked pages lists every page with its outcome and reason.
+
+ListingFinder follows each publisher's robots.txt when it looks for listings. Publishers that refuse automated visits appear under Needs review so you can open them yourself.
+
 Location-based discovery
 
-ListingFinder uses the selected country or city when building search terms and maps supported countries to the provider's regional settings. City searches include reviewed nationwide directories that accept businesses in the selected area. Business Listing searches can run a follow-up query and check publisher links found in local directory roundups. India and Global business searches also check a second page of results for up to two promising queries. Confirmed free submission links appear while verification continues. Open Checked pages to review other candidate URLs.
+ListingFinder builds search terms from the submission type, industry, city, state, country and local language, and asks for further result pages while a query keeps finding new publishers. It also reads directory roundups and checks each publisher they link to. City and state searches include national directories that cover the selected country. A business directory counts once and shows every selected location it serves.
 
-To enable AI-assisted web discovery, set the server environment variable LISTINGFINDER_OPENAI_API_KEY. This adds two OpenAI web-search passes for the selected markets and category. The second looks for smaller, local-language and industry directories using the publishers already found. All cited URLs still go through the normal listing checks. The provider receives the selected markets, category and industry. API usage is billed to your OpenAI project. Set LISTINGFINDER_OPENAI_MODEL to override the default model. The public site can continue using the regional web search and publisher catalog without the AI key.
+Optional search API
+
+The app works without a key. Free public search engines often return empty pages to automated searches, so results vary between runs. A Brave Search API key gives steadier paging and regional results. Brave listed the Search plan at US$5 per 1,000 requests with US$5 of free credit each month in December 2026. A default search uses at most 30 requests for 50 listings or 60 for 100.
+
+- Local: copy .env.example to .env, set LISTINGFINDER_BRAVE_API_KEY, and restart the app.
+- Render: open the service, choose Environment, add LISTINGFINDER_BRAVE_API_KEY, and save to redeploy.
+
+LISTINGFINDER_SEARCH_BUDGET, LISTINGFINDER_PAGE_BUDGET and LISTINGFINDER_MAX_SECONDS set the limits for one search. If the key is rejected, the quota runs out or Brave is unavailable, the search continues with the free engines and says so. Brave receives the search terms, which contain the selected markets, industry and submission type. Your website address is not sent.
+
+AI-assisted discovery is separate and works with or without the Brave key. Set LISTINGFINDER_OPENAI_API_KEY the same way. It adds two OpenAI web-search passes, each counted as one provider call. All cited URLs go through the normal listing checks. API usage is billed to your OpenAI project. Set LISTINGFINDER_OPENAI_MODEL to override the default model.
 
 DA, PA and Spam Score workflow
 
@@ -47,3 +70,7 @@ Deploy render.yaml from this repository's main branch on Render. The Blueprint u
 The hosted app keeps its URL when Render sleeps. Allow about a minute for the first request after inactivity. The free deployment stores previous search results, imported scores and Excel download history in this browser. They survive app redeploys and browser restarts. Use the same browser and website URL to retain them. Clearing site data or using another browser starts a new history.
 
 The local launcher keeps using SQLite. Private hosting can use LISTINGFINDER_PASSWORD and an optional DATABASE_URL for shared PostgreSQL history when LISTINGFINDER_PUBLIC is disabled.
+
+Tests
+
+Install pytest and run python -m pytest tests. The tests use an offline fake web and make no network requests. To try the page against the same fake web, run python tests/mock_server.py 8791 mock-data and open http://127.0.0.1:8791/.
