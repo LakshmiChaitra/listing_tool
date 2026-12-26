@@ -1,8 +1,11 @@
 import pytest
 
+import public_web
 import server
+from brief import Brief
 from discovery import DiscoveryRun, plan_queries
-from engine import (BLOCKED, FREE_ONLY, FREE_UPGRADES, GONE, NO_ROUTE, PAID_ONLY, UNCONFIRMED, VERIFIED, assess)
+from settings import Limits
+from engine import (BLOCKED, FREE_ONLY, FREE_UPGRADES, GONE, INELIGIBLE, NO_ROUTE, PAID_ONLY, UNCONFIRMED, VERIFIED, assess)
 from fake_web import FORM, WORLD, FakeSearch, listing_page
 from regional_search import roundup_links
 from search_provider import OK, SearchPage
@@ -13,27 +16,28 @@ DUBAI = 'Dubai, United Arab Emirates'
 
 def check(web, page, regions=('Global',), category='General Business', kind='Business Listing', url=URL):
     web.pages[url] = page
+    public_web.recent_pages.clear()
     return assess(url, regions, category, kind)
 
 
 def make_run(**options):
-    values = dict(regions=['Global'], submission_type='Business Listing', industry='General Business',
-                  niche='General Business', excluded=set(), reviewed=[], target=50, listing_key=server.listing_key, providers=[])
-    return DiscoveryRun(**values | options)
+    details = {name: options.pop(name) for name in list(options) if name in Brief.__dataclass_fields__}
+    values = dict(limits=Limits(50, 100, 900, 900), listing_key=server.listing_key, providers=[])
+    return DiscoveryRun(Brief(**{'regions': ['Global']} | details), **values | options)
 
 
 # Query planning
 def test_queries_cover_distinct_families_and_places():
-    planned = plan_queries([DUBAI], 'Business Listing', 'Retail', 'Retail')
+    planned = plan_queries(Brief([DUBAI], industries=['Retail']))
     texts = [query.text for query in planned]
     assert len(set(map(str.casefold, texts))) == len(texts) >= 18
     assert {'directory', 'industry', 'local language', 'national', 'roundup', 'yellow pages'} <= {q.family for q in planned}
     assert any('fashion' in text for text in texts) and any('دبي' in text for text in texts)
-    assert all('Dubai' in q.text or 'دبي' in q.text for q in planned if q.family == 'industry')
+    assert all('Dubai' in q.text for q in planned if q.family == 'directory')
 
 
 def test_content_queries_use_the_selected_type_and_add_worldwide_terms():
-    planned = plan_queries(['India'], 'PDF Submission', 'Education', 'Education')
+    planned = plan_queries(Brief(['India'], 'PDF Submission', industries=['Education']))
     assert all('pdf' in q.text.lower() for q in planned if q.family == 'type')
     assert {q.region for q in planned} == {'India', 'Global'}
 
@@ -89,7 +93,7 @@ def test_roundup_supplies_linked_and_printed_addresses(web, use):
     ('Partner site: Free Classified Ads for business.', UNCONFIRMED, 'Unknown'),
     ('Create a free account.', UNCONFIRMED, 'Unknown'),
     ('No free listings.', PAID_ONLY, 'Paid'),
-    ('Paid membership required.', PAID_ONLY, 'Paid'),
+    ('Paid membership required.', PAID_ONLY, 'Membership required'),
     ('Business listing fee $49.', PAID_ONLY, 'Paid'),
     ('Free business listing. Payment required to publish.', UNCONFIRMED, 'Unknown'),
     ('', UNCONFIRMED, 'Unknown'),
@@ -116,6 +120,10 @@ def test_free_terms_can_come_from_the_pricing_page(web, use):
     ('Texas business directory USA', 'Los Angeles, California, USA', False),
     ('United States business directory', 'Los Angeles, California, USA', True),
     ('Canada business directory', 'India', False),
+    ('Hyderabad business directory India', 'Hyderabad, Telangana, India', True),
+    ('Hyderabad business directory Pakistan', 'Hyderabad, Telangana, India', False),
+    ('Mumbai business directory India', 'Hyderabad, Telangana, India', False),
+    ('India business directory', 'Hyderabad, Telangana, India', True),
 ])
 def test_location_evidence(web, use, heading, region, served):
     use()
@@ -125,7 +133,7 @@ def test_location_evidence(web, use, heading, region, served):
 
 def test_one_publisher_keeps_every_location_it_serves(web, use):
     use()
-    row = check(web, listing_page(place='Businesses in India and Qatar, all industries. India, India, Qatar, Qatar.'), ('India', 'Qatar', 'Germany'))['row']
+    row = check(web, listing_page(heading='Business directory', place='Businesses in India and Qatar, all industries. India, India, Qatar, Qatar.'), ('India', 'Qatar', 'Germany'))['row']
     assert row['Locations served'] == ['India', 'Qatar']
 
 
@@ -133,7 +141,7 @@ def test_industry_must_fit(web, use):
     use()
     page = listing_page(place='Dentists worldwide. For medical clinics only.')
     assert check(web, page, category='Healthcare')['outcome'] == VERIFIED
-    assert check(web, page, category='Legal')['outcome'] == UNCONFIRMED
+    assert check(web, page, category='Legal')['outcome'] == INELIGIBLE
 
 
 @pytest.mark.parametrize('page, outcome', [(403, BLOCKED), (429, BLOCKED), (404, GONE), ('<p>News</p>', NO_ROUTE)])
@@ -153,7 +161,7 @@ def test_a_passing_country_mention_is_not_coverage(web, use):
     page = listing_page(heading='Business directory', place='All industries. Our team is in India.')
     assert check(web, page, ('India',))['outcome'] == UNCONFIRMED
     page = listing_page(heading='UAE business directory', place='All industries. India, India, India.')
-    assert check(web, page, ('India',))['outcome'] == UNCONFIRMED
+    assert check(web, page, ('India',))['outcome'] == INELIGIBLE
 
 
 def test_explicit_links_count_whatever_their_path_and_unreadable_forms_need_review(web, use):
@@ -187,12 +195,13 @@ def test_reviewed_record_states_stay_distinct(web, use):
 
     def review(page):
         row = {'Website': 'directory.com', 'Submission URL': URL, 'Search region': 'Global', 'Status': '', 'Checked on': '2026-12-01',
-               'Verification': 'Publisher review', 'Pricing status': 'Free'}
+               'Verification': 'Previously verified', 'Pricing status': 'Free'}
         run = make_run(reviewed=[row])
         candidate = run.next_candidate()
         run.take_check(candidate, check(web, page))
-        return run.rows()[0]['Verification'], run.count(), run.pending_total()
-    assert review(listing_page()) == ('Live check', 1, 0)
-    assert review('<p>Loading</p>') == ('Publisher review', 1, 0)
-    assert review(403) == ('Needs review', 0, 1)
-    assert review(listing_page('Paid membership required.')) == ('Needs review', 0, 1)
+        return (run.rows() + run.rejected_rows())[0]['Verification'], run.count(), run.pending_total()
+    assert review(listing_page()) == ('Live verified', 1, 0)
+    assert review('<p>Loading</p>') == ('Previously verified', 0, 0)
+    assert review(403) == ('Previously verified', 0, 0)
+    assert review(listing_page('Paid membership required.')) == ('Rejected', 0, 0)
+    assert review(404) == ('Rejected', 0, 0)

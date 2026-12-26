@@ -1,8 +1,8 @@
-"""Run one search: plan queries, page through productive ones, and verify publishers until the target."""
+"""Run one research job: search, page through productive queries, and verify publishers until a limit is reached."""
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict, deque
 from concurrent.futures import FIRST_COMPLETED, wait
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic, sleep
@@ -11,51 +11,42 @@ from urllib.parse import urlsplit
 from requests import RequestException
 
 from ai_discovery import ai_listing_urls, ai_search_enabled
-from engine import (ACTION_PATH, BLOCKED, BUSINESS_LISTING, CITIES, CITY_REGIONS, GLOBAL_SUBMISSION_TYPES, GONE,
-                    INELIGIBLE, NO_ROUTE, PAID_ONLY, SUBMISSION_TYPES, UAE, UAE_CITY_REGIONS, UNCONFIRMED,
-                    UNREACHABLE, VERIFIED, assess, domain, result)
-from regional_search import (NON_DIRECTORY_HOSTS, ROUNDUP_PATH, directory_roundups,
-                             directory_search_hit, local_directory_queries, roundup_links)
-from search_provider import FINAL, OK, EMPTY, configured_providers
-from settings import run_limits
+from brief import Brief
+from categories import BACKLINKS, CATEGORIES
+from competitors import LISTING, confirm_presence
+from engine import (ACCESS_BLOCKED, ACTION_PATH, BLOCKED, BUSINESS_LISTING, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, GONE, INELIGIBLE,
+                    INFO_PATH, IRRELEVANT, LIVE, NO_ROUTE, PAID_ONLY, PREVIOUS, REJECTED, UNCLEAR, UNCONFIRMED, UNREACHABLE, UNVERIFIED,
+                    VERIFIED, assess, country_of, domain, result)
+from queries import Query, expand, plan_queries
+from regional_search import NON_DIRECTORY_HOSTS, ROUNDUP_PATH, directory_roundups, directory_search_hit, roundup_links
+from scoring import assess_quality
+from search_provider import EMPTY, FINAL, NO_BUDGET, OK, RATE_LIMITED, configured_providers
+from settings import Limits, price_per_request, saturation_searches
 
-PAGE_WORKERS = 12
-CHECK_TIMEOUT = 45
+CHECK_TIMEOUT = 75
 QUEUE_ENOUGH = 40
 # Wait this long before trying a silent search engine again, up to PAUSES times per run.
 PAUSE_SECONDS = 20
 PAUSES = 2
-PENDING = {UNCONFIRMED, BLOCKED, UNREACHABLE, GONE, 'timed out'}
-OUTCOME_LABELS = {VERIFIED: 'Free submission found', PAID_ONLY: 'Paid only', UNCONFIRMED: 'Needs review',
+WAVES = 3
+TIMED_OUT = 'timed out'
+STATUS = {VERIFIED: LIVE, UNCONFIRMED: ELIGIBLE, BLOCKED: ACCESS_BLOCKED, UNREACHABLE: UNVERIFIED, TIMED_OUT: UNVERIFIED,
+          UNCLEAR: UNVERIFIED, INELIGIBLE: IRRELEVANT, NO_ROUTE: REJECTED, GONE: REJECTED, PAID_ONLY: REJECTED}
+REVIEW = (ELIGIBLE, ACCESS_BLOCKED, UNVERIFIED)
+OUTCOME_LABELS = {VERIFIED: 'Submission page confirmed', PAID_ONLY: 'Price does not fit', UNCONFIRMED: 'Needs review',
                   NO_ROUTE: 'No submission page found', BLOCKED: 'Blocked to automated checks', GONE: 'Page not found',
-                  UNREACHABLE: 'Page could not be read', INELIGIBLE: 'Not eligible', 'timed out': 'Check timed out',
-                  'excluded': 'Excluded domain', 'duplicate': 'Publisher already listed'}
-
-INDUSTRY_TERMS = {
-    'Education': ('schools and courses', 'tutors and training providers', 'e-learning'),
-    'Technology': ('software companies', 'SaaS and startup', 'IT services'),
-    'Healthcare': ('doctors and clinics', 'medical providers', 'wellness'),
-    'Finance': ('financial advisors', 'accountants', 'fintech'),
-    'Real Estate': ('real estate agents', 'property companies', 'property developers'),
-    'Travel': ('hotels and tour operators', 'travel agencies', 'tourism'),
-    'Marketing': ('marketing agencies', 'SEO and advertising agencies', 'digital agencies'),
-    'Manufacturing': ('manufacturers and suppliers', 'industrial suppliers', 'B2B exporters'),
-    'Legal': ('lawyers and law firms', 'attorneys', 'legal services'),
-    'Retail': ('shops and stores', 'fashion and clothing stores', 'local shopping'),
-}
+                  UNREACHABLE: 'Page could not be read', INELIGIBLE: 'Not eligible', TIMED_OUT: 'Check timed out',
+                  UNCLEAR: 'Not clearly a directory', 'excluded': 'Excluded domain', 'duplicate': 'Publisher already listed'}
 ROUNDUP_TITLE = re.compile(
-    r'\b(?:\d{2,}\+?|top|best|list of|free|high[- ](?:da|authority))\b.{0,70}\b(?:sites|directories|websites|platforms|citations|sources)\b', re.I)
+    r'\b(?:\d{2,}\+?|top|best|list of|free|high[- ](?:da|authority))\b.{0,70}\b(?:sites|directories|websites|platforms|citations|sources|marketplaces|associations|chambers)\b', re.I)
 CONTENT_SIGNAL = re.compile(r'submi|contribut|write for|guest|publish|upload|post|share|add|create|directory|bookmark|wiki|classified|profile', re.I)
-
-
-@dataclass
-class Query:
-    text: str
-    region: str
-    family: str
-    base: float
-    page: int = 1
-    retried: bool = False
+STRONG_HIT = re.compile(r'\b(?:add|list|submit|register|claim|join)\b.{0,30}\b(?:business|company|listing|supplier|member)|write for us|guidelines|become a', re.I)
+SEARCH_MESSAGES = {
+    'industry': 'Searching industry-specific directories', 'niche': 'Searching industry-specific directories',
+    'local language': 'Searching in local languages', 'roundup': 'Looking for directory roundup pages', 'competitor': 'Discovering competitor listings',
+    'own listings': 'Checking where your business is already listed', 'places': 'Searching regional directories',
+    'national': 'Searching regional directories', 'chamber': 'Searching chambers of commerce', 'association': 'Searching trade associations',
+    'similar': 'Following up productive finds', 'learned': 'Following up productive finds', 'guidelines': 'Searching contributor pages'}
 
 
 @dataclass
@@ -66,167 +57,135 @@ class Candidate:
     base: float
     known: str = ''
     retried: bool = False
+    query: str = ''
+    depth: int = 0
 
 
-def search_market(region):
-    if region in CITY_REGIONS:
-        city, qualifier = region.split(', ', 1)
-        area = qualifier.replace('USA', 'United States') if region.endswith(', USA') else 'UAE'
-        return f'"{city}" {area}'
-    if region.endswith(', USA'):
-        return f'"{region.removesuffix(", USA")}" United States'
-    return {'USA': 'United States', UAE: 'UAE'}.get(region, region)
+@dataclass
+class Roundup:
+    url: str
+    heading: str
+    regions: list
+    base: float
+    depth: int = 1
+    retried: bool = False
 
 
-def business_queries(region, industry, niche):
-    """Pairs of query family and wording, strongest first."""
-    worldwide = region == 'Global'
-    market = 'worldwide' if worldwide else search_market(region)
-    topic = niche if niche != 'General Business' else 'local'
-    pairs = [('directory', f'{market} business directory add your company'),
-             ('free listing', f'{market} business directory free listing submit company'),
-             ('industry', f'{market} {topic} directory claim or submit business'),
-             ('roundup', f'free business listing sites list {market}')]
-    if region == UAE or region in UAE_CITY_REGIONS:
-        city = region.split(', ', 1)[0]
-        arabic_city = CITIES[UAE][city][0] if city in CITIES[UAE] else ''
-        pairs.append(('local language', f'دليل الشركات الإمارات {arabic_city} أضف شركتك مجانا إدراج شركة'))
-    pairs.extend(('local language', query) for query in local_directory_queries(region, market))
-    pairs += [('profile', f'{market} company directory free profile create business account'),
-              ('yellow pages', f'{market} free yellow pages add your business register listing'),
-              ('roundup', f'{market} local citation sites business directories list')]
-    for term in INDUSTRY_TERMS.get(industry, ()):
-        pairs.append(('industry', f'{market} {term} directory add free listing'))
-    if region in CITY_REGIONS or region.endswith(', USA'):
-        country = 'UAE' if region.endswith(UAE) else 'United States'
-        pairs += [('national', f'{country} business directory add your business free all cities'),
-                  ('national', f'{country} {topic} directory free listing register business')]
-    pairs += [('b2b', f'{market} B2B marketplace supplier free company registration'),
-              ('association', f'{market} chamber of commerce member business directory submit listing'),
-              ('startup', f'{market} startup small business directory submit your company free'),
-              ('wording', f'"add your business" {market} free'),
-              ('wording', f'"list your business" {market} free directory'),
-              ('wording', f'"claim your listing" {market} business directory'),
-              ('wording', f'"submit your business" {market} online directory'),
-              ('roundup', f'top business directories {market} free submission')]
-    return pairs
-
-
-def content_queries(region, submission_type, industry, niche):
-    market = '' if region == 'Global' else search_market(region)
-    topic = '' if niche == 'General Business' else niche
-    terms = SUBMISSION_TYPES[submission_type].split('|')
-    name = submission_type.lower()
-
-    def query(*parts):
-        return ' '.join(filter(None, parts))
-    pairs = [('type', query(market, topic, terms[0], 'free')),
-             ('type', query(market, topic, terms[-1], terms[1])),
-             ('roundup', query('free', name, 'sites list', market)),
-             ('guidelines', query(market, terms[1], 'free submission guidelines')),
-             ('roundup', query('top', topic, name, 'websites', market))]
-    pairs += [('type', query(market, term, 'free')) for term in terms]
-    for term in INDUSTRY_TERMS.get(industry, ()):
-        pairs += [('industry', query(market, term, terms[0]))]
-    pairs += [('wording', query(f'"{term}"', topic, market)) for term in terms]
-    return pairs
-
-
-def plan_queries(regions, submission_type, industry, niche):
-    planned, seen = [], set()
-    markets = list(regions)
-    if submission_type in GLOBAL_SUBMISSION_TYPES and 'Global' not in regions:
-        markets.append('Global')
-    for region in markets:
-        pairs = (business_queries(region, industry, niche) if submission_type == BUSINESS_LISTING
-                 else content_queries(region, submission_type, industry, niche))
-        for index, (family, text) in enumerate(pairs):
-            text = ' '.join(text.split())
-            if text.casefold() not in seen:
-                seen.add(text.casefold())
-                planned.append(Query(text, region, family, 10 - index * 0.5))
-    return planned
+@dataclass
+class Presence:
+    """A search result that may show where a competitor, or the client, is listed."""
+    url: str
+    name: str
+    site: str
+    region: str
+    own: bool = False
 
 
 class DiscoveryRun:
-    """All state for one search, so Find more can carry on where it stopped."""
+    """All state for one research job, so it can pause, survive a restart and carry on."""
+    SAVED = ('id', 'target', 'step', 'excluded', 'seen', 'closed', 'verified', 'previous', 'others', 'checked', 'duplicates', 'roundup_publishers',
+             'attempts', 'family_new', 'family_calls', 'family_verified', 'source_checked', 'source_found', 'region_calls', 'candidate_sites',
+             'calls', 'billed', 'searches', 'failed_searches', 'pages', 'raw_results', 'repeats', 'elapsed', 'stop_reason', 'wave', 'tried',
+             'titles', 'query_stats', 'presence', 'own_listings', 'mentions', 'session', 'context', 'ai_passes', 'disabled', 'web_candidates')
 
-    def __init__(self, *, regions, submission_type, industry, niche, excluded, reviewed, target, listing_key,
-                 known=(), providers=None, context=None):
+    def __init__(self, brief, *, excluded=(), reviewed=(), limits=None, listing_key, known=(), providers=None, context=None):
         self.id = token_urlsafe(16)
         self.lock = Lock()
-        self.touched = monotonic()
-        self.regions, self.submission_type = list(regions), submission_type
-        self.industry, self.niche = industry, niche
+        self.budget_lock = Lock()
+        self.brief, self.limits = brief, limits or Limits(50, 100, 900, 900)
+        self.category = CATEGORIES[brief.category]
         self.excluded = set(excluded)
         self.listing_key = listing_key
         self.context = context or {}
-        self.business = submission_type == BUSINESS_LISTING
-        self.accepted_regions = tuple(regions) + (
-            ('Global',) if submission_type in GLOBAL_SUBMISSION_TYPES and 'Global' not in regions else ())
-        self.step = self.target = target
+        self.business = brief.submission_type == BUSINESS_LISTING
+        self.accepted_regions = tuple(brief.regions) + (
+            ('Global',) if brief.submission_type in GLOBAL_SUBMISSION_TYPES and 'Global' not in brief.regions else ())
+        self.step = self.target = self.limits.target
         self.providers = providers if providers is not None else configured_providers()
         self.paused, self.pauses = {}, defaultdict(int)
         self.disabled, self.misses, self.provider_status = {}, defaultdict(int), defaultdict(lambda: defaultdict(int))
-        self.queries = plan_queries(regions, submission_type, industry, niche)
-        self.queue, self.seen, self.attempts = [], set(), defaultdict(int)
-        self.closed = set()
-        self.verified, self.pending, self.checked = {}, {}, {}
-        self.reviewed = {self.identity(row): row for row in reviewed}
-        self.duplicates = set()
-        self.family_new, self.family_calls = defaultdict(int), defaultdict(int)
+        self.control = 'run'
+        self.queries = plan_queries(brief)
+        self.tried = [query.text for query in self.queries]
+        self.wave = 0
+        self.recent = deque(maxlen=saturation_searches())
+        self.queue, self.presence_queue, self.roundup_queue = [], [], []
+        self.seen, self.closed, self.attempts, self.candidate_sites = set(), set(), defaultdict(int), set()
+        self.verified, self.previous, self.others, self.checked = {}, {}, {}, {}
+        self.duplicates, self.repeats, self.raw_results = set(), 0, 0
+        self.presence, self.own_listings, self.mentions = {}, {}, {}
+        self.family_new, self.family_calls, self.family_verified = defaultdict(int), defaultdict(int), defaultdict(int)
         self.source_checked, self.source_found = defaultdict(int), defaultdict(int)
-        self.roundups_seen, self.roundup_queue, self.roundup_publishers = set(), [], set()
-        self.ai_passes = 0 if ai_search_enabled() else 2
+        self.region_calls = defaultdict(int)
+        self.query_stats, self.titles = {}, []
+        self.roundups_seen, self.roundup_publishers = set(), set()
+        self.ai_passes = 0 if ai_search_enabled() and brief.category != BACKLINKS else 2
         self.ai_failed = False
-        self.calls = self.searches = self.failed_searches = self.pages = 0
-        self.web_candidates = 0
-        self.elapsed = 0.0
-        self.stop_reason = ''
+        self.calls = self.billed = self.searches = self.failed_searches = self.pages = self.web_candidates = 0
+        self.unsettled = 0  # paid requests sent and not yet known to be billed
+        self.jobs = {}
+        self.elapsed, self.stop_reason, self.activity = 0.0, '', 'Analyzing business requirements'
+        self.session = {'calls': 0, 'billed': 0, 'pages': 0, 'seconds': 0.0}
         for row in reviewed:
-            self.enqueue(row['Submission URL'], row['Search region'], 'catalog', 20, known='catalog')
+            self.add_known(row['Submission URL'], row['Search region'], row, 20)
         for item in known:
-            self.enqueue(item['url'], item['region'], 'earlier search', 15, known='earlier')
-            # Free terms and coverage are often on the homepage, where the first search started.
-            home = urlsplit(item['url'])
-            self.enqueue(f'{home.scheme}://{home.netloc}/', item['region'], 'earlier search', 14, known='earlier')
-        for (url, heading), served in directory_roundups(self.regions, []).items() if self.business else ():
-            self.add_roundup(url, heading, served, 5)
+            self.add_known(item['url'], item['region'], item.get('row'), 15)
+        if self.business and brief.category in ('general', 'citations', 'industry', 'competitors'):
+            for (url, heading), served in directory_roundups(brief.regions, []).items():
+                self.add_roundup(Roundup(url, heading, served, 5))
 
     # Identity and intake
     def identity(self, row):
         return row['Website'] if self.business else self.listing_key(row['Submission URL'])
 
-    def publisher_limit(self):
-        # One listing per directory; other types can have a second, distinct submission page.
-        return 2
+    def add_known(self, url, region, row, base):
+        """Queue a remembered listing. It shows as previously verified until today's check confirms it."""
+        site = domain(url)
+        if site in self.excluded:
+            return
+        if row:
+            key = self.identity(row)
+            if key in self.previous:
+                return
+            row = dict(row, Verification=PREVIOUS)
+            row.pop('downloaded', None)
+            row['Search region'] = region
+            self.previous[key] = assess_quality(row, self.brief)
+        self.enqueue(url, region, 'known directories', base, known='known')
 
-    def enqueue(self, url, region, source, base, known=''):
+    def enqueue(self, url, region, source, base, known='', query='', depth=0):
         page = self.listing_key(url)
-        if not page or page in self.seen:
+        if not page:
             return False
         site = domain(url)
         if not site or '.' not in site:
+            return False
+        if page in self.seen:
+            self.repeats += 1
             return False
         if site in self.excluded:
             self.duplicates.add(site)
             return False
         if self.business and site.split('.', 1)[0] in NON_DIRECTORY_HOSTS:
             return False
-        fresh = self.attempts[site] == 0 and not any(domain(item.url) == site for item in self.queue)
+        fresh = site not in self.candidate_sites
         self.seen.add(page)
-        if self.business and site in self.closed:
+        self.candidate_sites.add(site)
+        if not fresh:
+            self.repeats += 1
+        if site in self.closed and self.business:
             return False
         if ACTION_PATH.search(urlsplit(url).path):
             base += 2
-        self.queue.append(Candidate(url, region, source, base, known))
+        self.queue.append(Candidate(url, region, source, base, known, query=query, depth=depth))
         return fresh
 
-    def add_roundup(self, url, heading, regions, base):
-        key = (self.listing_key(url), heading)
-        if key not in self.roundups_seen and len(self.roundups_seen) < (24 if self.target > 50 else 14):
+    def add_roundup(self, roundup):
+        key = (self.listing_key(roundup.url), roundup.heading)
+        if (roundup.depth <= self.limits.depth and key not in self.roundups_seen
+                and len(self.roundups_seen) < 12 + self.step // 3):
             self.roundups_seen.add(key)
-            self.roundup_queue.append((base, url, heading, list(regions)))
+            self.roundup_queue.append(roundup)
 
     def next_candidate(self):
         while self.queue:
@@ -236,12 +195,37 @@ class DiscoveryRun:
             item = max(self.queue, key=score)
             self.queue.remove(item)
             site = domain(item.url)
-            if site in self.excluded or self.attempts[site] >= self.publisher_limit() or (
-                    self.business and site in self.closed):
+            # Two different pages of one publisher are enough to judge it.
+            if site in self.excluded or self.attempts[site] >= 2 or self.business and site in self.closed:
                 continue
             self.attempts[site] += 1
             return item
         return None
+
+    # Budgets
+    def permit(self, provider):
+        """Take one request from the budget. Called before every request, including retries."""
+        with self.budget_lock:
+            if self.control == 'stop' or self.session['calls'] >= self.limits.requests:
+                return False
+            if getattr(provider, 'paid', False) and self.limits.cost and (
+                    (self.session['billed'] + self.unsettled + 1) * price_per_request() > self.limits.cost + 1e-9):
+                return False
+            self.session['calls'] += 1
+            self.calls += 1
+            self.unsettled += bool(getattr(provider, 'paid', False))
+            return True
+
+    def settle_bill(self, provider, page):
+        """Replace the reserved cost of finished requests with what the provider bills for them."""
+        with self.budget_lock:
+            if getattr(provider, 'paid', False):
+                self.unsettled = max(0, self.unsettled - page.calls)
+            self.billed += page.billed
+            self.session['billed'] += page.billed
+
+    def cost(self):
+        return round(self.billed * price_per_request(), 4)
 
     # Search
     def provider(self):
@@ -256,33 +240,47 @@ class DiscoveryRun:
     def next_query(self):
         if not self.queries:
             return None
+        busiest = max(self.region_calls.values(), default=0)
 
         def score(query):
             calls = self.family_calls[query.family]
-            return query.base + (min(5, self.family_new[query.family] / calls) if calls else 2)
+            gain = min(5, (self.family_new[query.family] * 0.5 + self.family_verified[query.family] * 3) / calls) if calls else 2
+            # Give neglected locations a turn when one location dominates.
+            return query.base + gain + min(2, (busiest - self.region_calls[query.region]) * 0.15)
         query = max(self.queries, key=score)
         self.queries.remove(query)
         return query
 
+    def stats(self, query):
+        return self.query_stats.setdefault(query.text, {
+            'family': query.family, 'region': query.region, 'requests': 0, 'results': 0, 'new': 0, 'duplicates': 0,
+            'verified': 0, 'rejected': 0, 'review': 0})
+
     def take_search(self, query, provider, page):
-        self.calls += page.calls
+        self.settle_bill(provider, page)
+        if page.status == NO_BUDGET:
+            self.queries.append(query)
+            return
         self.searches += 1
         self.provider_status[provider.name][page.status] += 1
         self.family_calls[query.family] += 1
+        self.region_calls[query.region] += 1
+        stats = self.stats(query)
+        stats['requests'] += page.calls
         if page.status in FINAL:
             self.disabled[provider.name] = page.status
         elif page.status == OK:
             self.misses[provider.name] = 0
         else:
             self.misses[provider.name] += 1
-            limit = 10 if page.status == EMPTY else 4
+            limit = {EMPTY: 10, RATE_LIMITED: 2}.get(page.status, 4)
             if self.misses[provider.name] >= limit:
                 self.misses[provider.name] = 0
                 if self.pauses[provider.name] < PAUSES:
                     self.pauses[provider.name] += 1
                     self.paused[provider.name] = monotonic() + PAUSE_SECONDS
                 elif self.paused.get(provider.name, 0) <= monotonic():
-                    self.disabled[provider.name] = 'not responding'
+                    self.disabled[provider.name] = page.status if page.status == RATE_LIMITED else 'not responding'
         if page.status not in (OK, EMPTY):
             self.failed_searches += 1
             if self.provider() and self.provider() is not provider:
@@ -292,153 +290,289 @@ class DiscoveryRun:
                 query.retried = True
                 self.queries.append(query)
             return
-        fresh = 0
+        fresh, before = 0, self.repeats
+        self.raw_results += len(page.hits)
+        stats['results'] += len(page.hits)
         for position, hit in enumerate(page.hits):
-            url, title = hit['href'], hit['title']
-            path = urlsplit(url).path
-            if (ROUNDUP_TITLE.search(title) and path.strip('/')) or ROUNDUP_PATH.search(path):
-                self.add_roundup(url, '', [query.region], 4 - position * 0.1)
-                self.seen.add(self.listing_key(url))
-                fresh += 1
-                continue
-            relevant = directory_search_hit(hit) if self.business else CONTENT_SIGNAL.search(f'{title} {hit["body"]} {path}')
-            if relevant:
-                fresh += self.enqueue(url, query.region, query.family, 6 - position * 0.1)
+            fresh += self.take_hit(query, hit, position)
+        stats['new'] += fresh
+        stats['duplicates'] += self.repeats - before
         self.family_new[query.family] += fresh
+        self.recent.append((query.family, fresh, len(self.verified)))
         # A page of repeats means the engine has nothing further for this wording.
         if page.more and fresh >= 2 and query.page < provider.max_page:
-            self.queries.append(Query(query.text, query.region, query.family, min(9, 4 + fresh / 2), query.page + 1))
+            following = Query(**asdict(query) | {'page': query.page + 1, 'base': min(9, 4 + fresh / 2), 'retried': False})
+            self.queries.append(following)
 
-    def take_roundup(self, regions, urls):
+    def take_hit(self, query, hit, position):
+        url, title = hit['href'], hit['title']
+        path = urlsplit(url).path
+        if query.subject:
+            return self.take_presence(query, hit)
+        if (ROUNDUP_TITLE.search(title) and path.strip('/')) or ROUNDUP_PATH.search(path):
+            known = len(self.roundups_seen)
+            self.add_roundup(Roundup(url, '', [query.region], 4 - position * 0.1))
+            self.seen.add(self.listing_key(url))
+            return int(len(self.roundups_seen) > known)
+        context = f'{title} {hit["body"]} {path}'
+        relevant = (directory_search_hit(hit) or bool(self.category.accepts and self.category.accepts.search(title))
+                    or bool(STRONG_HIT.search(context))) if self.business else CONTENT_SIGNAL.search(context)
+        if not relevant:
+            return 0
+        # Check likely submission pages first and articles last.
+        base = 6 - position * 0.1 + bool(STRONG_HIT.search(context)) - 2.5 * bool(INFO_PATH.search(path))
+        return int(self.enqueue(url, query.region, query.family, base, query=query.text))
+
+    def take_presence(self, query, hit):
+        own = query.family == 'own listings'
+        site = next((item['domain'] for item in self.brief.competitors
+                     if (item['name'] or item['domain']) == query.subject), '') if not own else self.context.get('domain', '')
+        page, host = self.listing_key(hit['href']), domain(hit['href'])
+        if not page or not host or host == site or host in self.excluded and not own or any(item.url == hit['href'] for item in self.presence_queue):
+            return 0
+        if f'{query.subject}|{page}' in self.seen:
+            self.repeats += 1
+            return 0
+        self.seen.add(f'{query.subject}|{page}')
+        self.presence_queue.append(Presence(hit['href'], query.subject, site, query.region, own))
+        return 1
+
+    def receive_presence(self, item, proof):
+        if not proof:
+            return
+        site = proof['site']
+        if item.own:
+            if proof['kind'] == LISTING:
+                self.own_listings[site] = proof['url']
+            return
+        entry = {'Competitor': item.name, 'Page URL': proof['url'], 'Website': site, 'Type': 'Business profile' if proof['kind'] == LISTING else 'Mention',
+                 'Links to competitor': 'Yes' if proof['link'] else 'No', 'Evidence': proof['evidence'], 'Page title': proof['title']}
+        self.mentions.setdefault(f"{item.name}|{self.listing_key(proof['url'])}", entry)
+        if proof['kind'] == LISTING:
+            self.presence.setdefault(site, {}).setdefault(item.name, proof['url'])
+            address = urlsplit(proof['url'])
+            if self.brief.category != BACKLINKS:
+                self.enqueue(f'{address.scheme}://{address.netloc}/', item.region, 'competitor listings', 9)
+
+    def take_roundup(self, roundup, urls):
         for index, url in enumerate(urls):
+            if ROUNDUP_PATH.search(urlsplit(url).path):
+                self.add_roundup(Roundup(url, '', roundup.regions, 1, roundup.depth + 1))
+                continue
             self.roundup_publishers.add(domain(url))
-            self.enqueue(url, regions[0], 'roundup', 3 - index * 0.005)
+            self.enqueue(url, roundup.regions[0], 'roundup', 3 - index * 0.005, query=f'Roundup: {roundup.url}', depth=roundup.depth)
+
+    # Adaptation
+    def adapt(self):
+        """Plan more searches when the current ones run low or stop producing."""
+        if self.wave >= WAVES or self.brief.category == BACKLINKS or len(self.queries) >= 6 and not self.unproductive():
+            return False
+        self.wave += 1
+        self.activity = 'Generating search queries'
+        rows = list(self.verified.values())
+        served = Counter(region for row in rows for region in row['Locations served'])
+        weakest = sorted(self.brief.regions, key=lambda region: served[region])
+        weak = weakest[:max(1, len(weakest) // 2)] if len(weakest) > 1 else []
+        general = sum('Specialises' not in (row.get('Industry fit') or '') for row in rows)
+        generic = bool(rows and self.brief.topics() and general >= 0.7 * len(rows))
+        sites = [row['Website'] for row in sorted(rows, key=lambda row: -(row.get('Quality Score') or 0))]
+        added = expand(self.brief, self.wave, self.tried, self.titles, sites, weak, generic)
+        self.tried.extend(query.text for query in added)
+        self.queries.extend(added)
+        return True
+
+    def unproductive(self):
+        """The last searches, across several strategies, brought almost nothing new."""
+        if len(self.recent) < self.recent.maxlen:
+            return False
+        families = {family for family, _, _ in self.recent}
+        fresh = sum(count for _, count, _ in self.recent)
+        gained = len(self.verified) - self.recent[0][2]
+        return len(families) >= 3 and fresh < 0.75 * len(self.recent) and gained <= max(1, len(self.recent) // 12)
 
     # Verification
     def take_check(self, candidate, checked):
-        if candidate.known and checked['outcome'] == UNREACHABLE and not candidate.retried:
-            # Give a known listing a second try later in the run before marking it for review.
+        if candidate.known and checked['outcome'] in (UNREACHABLE, TIMED_OUT) and not candidate.retried:
+            # Give a known listing a second try later in the run.
             candidate.retried, candidate.base = True, -5
             self.attempts[domain(candidate.url)] -= 1
             self.queue.append(candidate)
             return []
         self.pages += 1
+        self.session['pages'] += 1
         if not candidate.known:
             self.web_candidates += 1
         self.source_checked[candidate.source] += 1
-        site = domain(candidate.url)
-        outcome, row = checked['outcome'], checked['row']
-        landed = domain(checked['url'])
-        update = []
+        site, landed = domain(candidate.url), domain(checked['url'])
+        outcome, row, update = checked['outcome'], checked['row'], []
         if landed in self.excluded:
             outcome, row = 'excluded', None
             self.duplicates.add(landed)
         if row:
             key = self.identity(row)
-            if key in self.verified or (self.business and landed in self.closed):
+            if key in self.verified or self.business and landed in self.closed or self.same_directory(row):
                 outcome = 'duplicate'
+                self.repeats += 1
             else:
-                saved = self.reviewed.pop(key, None)
-                if saved:
-                    row = dict(saved, **{name: row[name] for name in (
-                        'Verification', 'Checked on', 'Pricing status', 'Match reason', 'Locations served')})
-                    row['Status'] = 'Publisher review; submission page confirmed today'
-                self.verified[key] = row
-                self.pending.pop(site, None)
-                self.closed.update((site, landed))
-                self.source_found[candidate.source] += 1
+                self.accept(candidate, key, row)
                 update.append(row)
-        elif candidate.known == 'catalog':
-            update = self.recheck_reviewed(candidate, checked)
-            if outcome in (NO_ROUTE, UNCONFIRMED) and update and update[0]['Verification'] == 'Publisher review':
-                outcome = 'reviewed'
+                self.closed.update((site, landed))
+        else:
+            update = self.settle(candidate, checked, outcome, site, landed)
+        if checked.get('resource') and self.business:
+            self.add_roundup(Roundup(checked['url'], '', [candidate.region], 2, candidate.depth + 1))
+        stats = self.query_stats.get(candidate.query)
+        if stats:
+            group = 'verified' if outcome == VERIFIED else 'review' if STATUS.get(outcome) in REVIEW else 'rejected'
+            stats[group] += 1
         if outcome in (BLOCKED, 'excluded', INELIGIBLE, PAID_ONLY):
             self.closed.add(site)
-        if outcome in PENDING and (outcome != UNREACHABLE and outcome != GONE and outcome != 'timed out'
-                                   or candidate.base >= 5) and candidate.known != 'catalog':
-            if site not in self.closed or outcome == BLOCKED:
-                self.pending.setdefault(site, {
-                    'Submission URL': checked['url'], 'Website': site, 'Search region': candidate.region,
-                    'Submission Type': self.submission_type, 'Pricing status': checked['pricing'],
-                    'Reason': checked['reason'], 'Evidence URL': checked['evidence'],
-                    'Outcome': OUTCOME_LABELS[outcome]})
         self.checked[self.listing_key(candidate.url)] = {
-            'Page URL': candidate.url, 'Search region': candidate.region,
-            'Outcome': OUTCOME_LABELS.get(outcome, 'Publisher review, page reachable'),
+            'Page URL': candidate.url, 'Search region': candidate.region, 'Outcome': OUTCOME_LABELS.get(outcome, 'Needs review'),
             'Reason': '' if outcome == VERIFIED else checked['reason'], 'Pricing status': checked['pricing'],
             'Evidence URL': checked['evidence']}
         return update
 
-    def recheck_reviewed(self, candidate, checked):
-        key = next((key for key, row in self.reviewed.items() if row['Submission URL'] == candidate.url), None)
-        if key is None:
+    def same_directory(self, row):
+        """The same brand on another national domain is one directory unless it is a separate edition."""
+        if not self.business:
+            return False
+        name, label = (row.get('Directory name') or '').casefold(), row['Website'].split('.')[0]
+        for other in self.verified.values():
+            if other['Website'].split('.')[0] != label or len(label) < 4:
+                continue
+            if name == (other.get('Directory name') or '').casefold() and set(row['Locations served']) <= set(other['Locations served']):
+                return True
+        return False
+
+    def accept(self, candidate, key, row):
+        saved = self.previous.pop(key, None)
+        if saved:
+            row.update({name: saved[name] for name in ('DA', 'PA', 'Spam score', 'Metric provider', 'Metric date', 'Metric source', 'PA scope', 'PA URL')
+                        if saved.get(name) is not None})
+            row['Status'] = f"{row['Status']}. First verified on {saved.get('Checked on', 'an earlier date')}."
+        row['Discovery source'], row['Discovery query'] = candidate.source, candidate.query
+        assess_quality(row, self.brief)
+        self.verified[key] = row
+        self.others.pop(row['Website'], None)
+        self.source_found[candidate.source] += 1
+        self.family_verified[candidate.source] += 1
+        self.titles.append(row.get('Directory name', '') + ' ' + ' '.join(row.get('Evidence', [])[-1:]))
+
+    def settle(self, candidate, checked, outcome, site, landed):
+        """Record a candidate that did not pass, or update a remembered listing."""
+        reason = checked['reason']
+        if outcome == 'excluded':
             return []
-        row, outcome = self.reviewed[key], checked['outcome']
-        moved = domain(checked['url']) != row['Website']
-        if outcome in (NO_ROUTE, UNCONFIRMED) and not moved:
-            # The dated review stands; the live page just does not repeat every detail.
-            del self.reviewed[key]
-            row['Status'] = f"Publisher review of {row['Checked on']}; page is online"
-            self.verified[key] = row
-            self.closed.add(row['Website'])
-            return [row]
-        row['Verification'] = 'Needs review'
-        row['Status'] = f"Publisher review of {row['Checked on']}. " + (
-            'The page now leads to another website.' if moved else checked['reason'])
-        if outcome == PAID_ONLY:
-            row['Pricing status'] = checked['pricing']
-        return [row]
+        key = next((key for key, row in self.previous.items() if row['Website'] == site), None) if candidate.known else None
+        if key is not None:
+            row = self.previous[key]
+            moved = landed != row['Website']
+            if not moved and outcome in (NO_ROUTE, UNCONFIRMED, UNCLEAR, UNREACHABLE, TIMED_OUT, BLOCKED):
+                # The dated record stands, but nothing today confirms it, so it does not count.
+                row['Status'] = f"Verified on {row['Checked on']}. Not confirmed today: {reason}"
+                self.closed.add(site)
+                assess_quality(row, self.brief)
+                return [row]
+            del self.previous[key]
+            reason = f"Verified on {row['Checked on']}, but " + ('it now leads to another website.' if moved else reason[:1].lower() + reason[1:])
+        status = STATUS.get(outcome, UNVERIFIED)
+        if any(row['Website'] == site for row in self.verified.values()):
+            return []
+        entry = {'Submission URL': checked['url'], 'Website': site, 'Search region': candidate.region, 'Submission Type': self.brief.submission_type,
+                 'Verification': status, 'Outcome': OUTCOME_LABELS.get(outcome, 'Needs review'), 'Pricing status': checked['pricing'],
+                 'Reason': reason, 'Evidence URL': checked['evidence'], 'Discovery source': candidate.source, 'Discovery query': candidate.query}
+        earlier = self.others.get(site)
+        order = (ELIGIBLE, ACCESS_BLOCKED, UNVERIFIED, IRRELEVANT, REJECTED)
+        if not earlier or order.index(status) < order.index(earlier['Verification']):
+            self.others[site] = assess_quality(entry, self.brief)
+        return []
 
     # Reporting
     def count(self):
-        return len(self.verified)
+        return len(self.mentions) if self.brief.category == BACKLINKS else len(self.verified)
 
-    def pending_rows(self):
-        return [row for site, row in self.pending.items() if site not in self.verified]
+    def with_presence(self, row):
+        """Add what is known about competitors and the client on this directory."""
+        found = self.presence.get(row['Website'], {})
+        asked = bool(self.brief.business_name)
+        own = self.own_listings.get(row['Website'])
+        return dict(row, **{'Competitor presence': list(found), 'Competitor listing URL': next(iter(found.values()), ''),
+                            'Client listing status': f'Listed: {own}' if own else 'No listing found' if asked else 'Not checked'})
 
     def rows(self):
-        return [*self.verified.values(), *self.reviewed.values()]
+        return [self.with_presence(row) for row in (*self.verified.values(), *self.previous.values())]
+
+    def pending_rows(self):
+        return [self.with_presence(row) for row in self.others.values() if row['Verification'] in REVIEW]
+
+    def rejected_rows(self):
+        return [row for row in self.others.values() if row['Verification'] not in REVIEW]
 
     def pending_total(self):
-        return len(self.pending_rows()) + sum(row['Verification'] == 'Needs review' for row in self.reviewed.values())
+        return sum(row['Verification'] in REVIEW for row in self.others.values())
 
     def can_continue(self):
-        return bool(self.queue or self.roundup_queue or self.ai_passes < 2
-                    or self.queries and (self.provider() or 'not responding' in self.disabled.values()))
+        return bool(self.queue or self.roundup_queue or self.presence_queue or self.ai_passes < 2
+                    or self.wave < WAVES and self.brief.category != BACKLINKS and self.searchable()
+                    or self.queries and self.searchable())
+
+    def searchable(self):
+        return bool(self.provider() or {'not responding', RATE_LIMITED} & set(self.disabled.values()))
 
     def progress(self, stage='checking'):
-        done = self.pages + len(self.queue)
-        return {'stage': stage, 'completed': self.pages, 'total': max(done, self.pages), 'run_id': self.id,
-                'target': self.target, 'verified': self.count(), 'pending': self.pending_total(),
-                'searches': self.searches, 'provider_calls': self.calls, 'pages_checked': self.pages}
+        rejected = len(self.others) - self.pending_total()
+        return {'stage': stage, 'activity': self.activity, 'completed': self.pages, 'total': self.pages + len(self.queue), 'run_id': self.id,
+                'target': self.target, 'verified': self.count(), 'previous': len(self.previous), 'pending': self.pending_total(),
+                'rejected': rejected, 'searches': self.searches, 'provider_calls': self.calls, 'pages_checked': self.pages,
+                'raw_results': self.raw_results, 'unique_candidates': len(self.candidate_sites), 'repeats': self.repeats, 'queued': len(self.queue),
+                'budget_used': self.session['calls'], 'budget_left': max(0, self.limits.requests - self.session['calls']),
+                'cost': self.cost(), 'elapsed': round(self.elapsed, 1), 'state': self.control, 'stop_reason': self.stop_reason}
 
     def exclude(self, domains):
         self.excluded.update(domains)
-        self.verified = {key: row for key, row in self.verified.items() if row['Website'] not in self.excluded}
-        self.reviewed = {key: row for key, row in self.reviewed.items() if row['Website'] not in self.excluded}
-        self.pending = {site: row for site, row in self.pending.items() if site not in self.excluded}
+        for name in ('verified', 'previous', 'others', 'mentions'):
+            setattr(self, name, {key: row for key, row in getattr(self, name).items() if row['Website'] not in self.excluded})
 
     def extend(self):
+        """Give Find more a fresh budget and, when the target was reached, a higher target."""
         if self.count() >= self.target:
-            self.target += self.step
-        # Free engines often recover after a pause. Rejected keys and spent quotas do not.
-        for name in [name for name, status in self.disabled.items() if status == 'not responding']:
+            self.target = self.count() + self.step
+        self.session = {'calls': 0, 'billed': 0, 'pages': 0, 'seconds': 0.0}
+        self.recover()
+        self.recent.clear()
+        if self.stop_reason == 'saturated' and self.wave >= WAVES:
+            self.wave = WAVES - 1
+
+    def recover(self):
+        """Engines often recover after a pause. Rejected keys and spent quotas do not."""
+        for name in [name for name, status in self.disabled.items() if status in ('not responding', RATE_LIMITED)]:
             del self.disabled[name]
-            self.misses[name] = 0
+        self.misses.clear()
         self.pauses.clear()
         self.paused.clear()
 
     def message(self):
-        verified = f'{self.count()} of {self.target} verified free listings found.'
+        noun = 'public competitor mentions' if self.brief.category == BACKLINKS else {
+            'free': 'live-verified free listings', 'paid': 'live-verified paid listings'}.get(self.brief.pricing, 'live-verified listings')
+        verified = f'{self.count()} of {self.target} {noun} found.'
         if self.stop_reason == 'target':
-            verified = f'Target reached. {self.count()} verified free listings found.'
-        reason = {'target': '', 'searches': 'Search budget reached.', 'pages': 'Page check budget reached.',
-                  'time': 'Time limit reached.', 'exhausted': 'The available sources had no further candidates.',
-                  'provider': 'Web search stopped responding. Try Find more in a few minutes.',
-                  }.get(self.stop_reason, '')
-        waiting = self.pending_total()
+            verified = f'Target reached. {self.count()} {noun} found.'
+        reason = {'target': '', 'searches': f'Search budget reached ({self.limits.requests} requests).', 'cost': f'Cost limit reached (${self.limits.cost:.2f}).',
+                  'pages': f'Website check budget reached ({self.limits.pages} checks).', 'time': f'Time limit reached ({round(self.limits.seconds / 60, 1):g} minutes).',
+                  'exhausted': 'Every planned search and source was used.', 'stopped': 'You stopped the research.',
+                  'saturated': f'The last {self.recent.maxlen} searches across different strategies found almost nothing new.',
+                  'provider': self.provider_reason()}.get(self.stop_reason, '')
+        waiting, before = self.pending_total(), len(self.previous)
         review = f'{waiting} more {"candidate needs" if waiting == 1 else "candidates need"} review.' if waiting else ''
-        return ' '.join(filter(None, (verified, reason, review)))
+        earlier = f'{before} previously verified {"listing was" if before == 1 else "listings were"} not confirmed today.' if before else ''
+        return ' '.join(filter(None, (verified, reason, earlier, review)))
+
+    def provider_reason(self):
+        status = set(self.disabled.values())
+        if RATE_LIMITED in status:
+            return 'The search provider kept limiting requests. Try Find more in a few minutes.'
+        return 'Web search stopped responding. Try Find more in a few minutes.'
 
     def notices(self):
         notes = []
@@ -449,73 +583,62 @@ class DiscoveryRun:
             notes.append('An AI search pass was unavailable.')
         return ' '.join(notes)
 
+    def statistics(self):
+        """Measure how well the searches worked."""
+        checked = max(1, sum(self.source_checked.values()))
+        seen = self.repeats + len(self.candidate_sites)
+        rejected = len(self.others) - self.pending_total()
+        return {'Search requests': self.calls, 'Billed search requests': self.billed, 'Searches completed': self.searches,
+                'Searches failed': self.failed_searches, 'Raw search results': self.raw_results, 'Unique candidate websites': len(self.candidate_sites),
+                'Duplicate candidates removed': self.repeats, 'Duplicate rate (%)': round(100 * self.repeats / max(1, seen), 1),
+                'Websites checked': self.pages, 'Live verified': len(self.verified), 'Previously verified, not confirmed today': len(self.previous),
+                'Needs manual review': self.pending_total(), 'Rejected or irrelevant': rejected,
+                'Rejection rate (%)': round(100 * rejected / checked, 1), 'Verification success rate (%)': round(100 * len(self.verified) / checked, 1),
+                'Search requests per live-verified listing': round(self.calls / len(self.verified), 2) if self.verified else None,
+                'Query expansion rounds': self.wave, 'Directory roundups read': len(self.roundups_seen) - len(self.roundup_queue),
+                'Research time (seconds)': round(self.elapsed, 1), 'Estimated search cost (US$)': self.cost()}
+
+    # Execution
     def execute(self, search_pool, page_pool, *, clock=monotonic):
         """Yield progress until the target, a limit, or the end of the available sources."""
-        started = clock()
-        max_calls, max_pages, max_seconds = run_limits(self.step)
-        first_call, first_page = self.calls, self.pages
-        jobs = {}
+        limits, jobs = self.limits, {}
+        self.jobs = jobs
         self.stop_reason = ''
+        last = clock()
         yield self.progress('searching')
 
         def running(kind):
             return sum(job[0] == kind for job in jobs.values())
         try:
             while True:
-                self.touched = monotonic()
-                spent, checked = self.calls - first_call, self.pages - first_page
-                if self.count() >= self.target:
-                    self.stop_reason = 'target'
-                elif clock() - started >= max_seconds:
-                    self.stop_reason = 'time'
-                elif checked >= max_pages:
-                    self.stop_reason = 'pages'
+                now = clock()
+                if self.control == 'pause' and not jobs:
+                    last = now
+                    self.activity = 'Paused'
+                    yield self.progress('paused')
+                    sleep(0.25)
+                    continue
+                self.elapsed += now - last
+                self.session['seconds'] += now - last
+                last = now
+                self.stop_reason = self.reached(limits)
                 if self.stop_reason:
                     break
-                while self.roundup_queue and running('roundup') < 3 and len(self.queue) < QUEUE_ENOUGH:
-                    job = max(self.roundup_queue, key=lambda item: item[0])
-                    self.roundup_queue.remove(job)
-                    _, url, heading, regions = job
-                    closed = self.excluded | self.closed
-                    future = page_pool.submit(roundup_links, url, closed, heading=heading)
-                    jobs[future] = ('roundup', (job, regions), clock())
-                provider = self.provider()
-                searching = running('search')
-                # Reserve the worst case, so retries inside an adapter stay within the budget.
-                while (provider and self.queries and searching < provider.parallel
-                       and spent + (searching + 1) * 2 <= max(2, max_calls) and len(self.queue) < QUEUE_ENOUGH):
-                    query = self.next_query()
-                    future = search_pool.submit(provider.search, query.text, query.region, query.page)
-                    jobs[future] = ('search', (query, provider), clock())
-                    searching += 1
-                if (self.ai_passes < 2 and not running('ai')
-                        and (self.pages > first_page or not jobs and not self.queue)
-                        and spent + searching * 2 < max_calls and len(self.queue) < QUEUE_ENOUGH):
-                    known = {row['Website'] for row in self.rows()}
-                    future = search_pool.submit(ai_listing_urls, self.regions, self.industry, self.submission_type,
-                                                deeper=bool(self.ai_passes), known_sites=known)
-                    self.ai_passes += 1
-                    self.calls += 1
-                    jobs[future] = ('ai', None, clock())
-                # Avoid checking far more pages than the remaining target could need.
-                while running('page') < min(PAGE_WORKERS, max_pages - checked):
-                    candidate = self.next_candidate()
-                    if candidate is None:
+                if self.control != 'pause':
+                    self.start_work(jobs, running, search_pool, page_pool, clock)
+                    if not jobs and self.waiting() and not self.provider():
+                        self.activity = 'Waiting for the search provider'
+                        sleep(min(1, PAUSE_SECONDS))
+                        yield self.progress('searching')
+                        continue
+                    if not jobs:
+                        if self.stop_reason or self.finish():
+                            break
+                        continue
+                    if self.unproductive() and self.wave >= WAVES and not self.queue and not running('page'):
+                        self.stop_reason = 'saturated'
                         break
-                    future = page_pool.submit(assess, candidate.url, self.accepted_regions, self.industry,
-                                              self.submission_type)
-                    jobs[future] = ('page', candidate, clock())
-                if not jobs and self.waiting() and not self.provider():
-                    sleep(min(1, PAUSE_SECONDS))
-                    yield self.progress('searching')
-                    continue
-                if not jobs:
-                    if self.queries and self.provider() or self.ai_passes < 2:
-                        self.stop_reason = 'searches'
-                    else:
-                        self.stop_reason = 'provider' if not self.provider() and self.queries else 'exhausted'
-                    break
-                finished, _ = wait(jobs, timeout=2, return_when=FIRST_COMPLETED)
+                finished, _ = wait(jobs, timeout=1, return_when=FIRST_COMPLETED)
                 additions = []
                 for future in finished:
                     kind, item, _ = jobs.pop(future)
@@ -525,27 +648,110 @@ class DiscoveryRun:
                     if kind == 'page' and now - since > CHECK_TIMEOUT:
                         del jobs[future]
                         future.cancel()
-                        self.take_check(item, result(item.url, 'timed out', 'The publisher took too long to respond.'))
+                        additions.extend(self.take_check(item, result(item.url, TIMED_OUT, 'The publisher took too long to respond.')))
                 stage = 'checking' if running('page') else 'roundups' if running('roundup') else 'searching'
                 update = self.progress(stage)
                 if additions:
-                    update['rows'] = additions
+                    update['rows'] = [self.with_presence(row) for row in additions]
                 yield update
         finally:
-            # Unfinished work goes back in line for Find more.
-            for future, (kind, item, _) in jobs.items():
-                future.cancel()
-                if kind == 'page':
-                    self.attempts[domain(item.url)] -= 1
-                    self.queue.append(item)
-                elif kind == 'search':
-                    self.queries.append(item[0])
-                elif kind == 'roundup':
-                    self.roundup_queue.append(item[0])
-                elif kind == 'ai':
-                    self.ai_passes -= 1
-            self.elapsed = round(clock() - started, 1)
-            self.touched = monotonic()
+            self.elapsed = round(self.elapsed, 1)
+            self.give_back(jobs)
+
+    def reached(self, limits):
+        if self.control == 'stop':
+            return 'stopped'
+        if self.count() >= self.target:
+            return 'target'
+        if self.session['seconds'] >= limits.seconds:
+            return 'time'
+        return 'pages' if self.session['pages'] >= limits.pages else ''
+
+    def out_of_budget(self):
+        """Return why no further paid search may start, or ''."""
+        if self.session['calls'] >= self.limits.requests:
+            return 'searches'
+        provider = self.provider()
+        if provider and getattr(provider, 'paid', False) and self.limits.cost and (
+                (self.session['billed'] + 1) * price_per_request() > self.limits.cost + 1e-9):
+            return 'cost'
+        return ''
+
+    def finish(self):
+        """Nothing is running. Return True with a reason when the job is over."""
+        blocked = self.out_of_budget()
+        if (self.queries and self.searchable() or self.ai_passes < 2 or self.wave < WAVES) and blocked:
+            self.stop_reason = blocked
+        elif not blocked and self.provider() and self.adapt():
+            return False
+        elif not self.provider() and (self.queries or self.wave < WAVES):
+            self.stop_reason = 'provider'
+        else:
+            self.stop_reason = 'saturated' if self.unproductive() else 'exhausted'
+        return True
+
+    def start_work(self, jobs, running, search_pool, page_pool, clock):
+        limits = self.limits
+        while self.roundup_queue and running('roundup') < 3 and len(self.queue) < QUEUE_ENOUGH:
+            roundup = max(self.roundup_queue, key=lambda item: item.base)
+            self.roundup_queue.remove(roundup)
+            self.activity = 'Exploring directory roundup pages'
+            future = page_pool.submit(roundup_links, roundup.url, self.excluded | self.closed, heading=roundup.heading)
+            jobs[future] = ('roundup', roundup, clock())
+        while self.presence_queue and running('presence') < 4:
+            item = self.presence_queue.pop(0)
+            self.activity = 'Discovering competitor listings'
+            jobs[page_pool.submit(confirm_presence, item.url, item.name, item.site)] = ('presence', item, clock())
+        provider = self.provider()
+        if provider and not self.out_of_budget() and len(self.queue) < QUEUE_ENOUGH and self.searches and (
+                len(self.queries) < 4 or self.unproductive()):
+            self.adapt()
+        searching = running('search')
+        while (provider and self.queries and searching < provider.parallel and not self.out_of_budget()
+               and self.session['calls'] + searching < limits.requests and len(self.queue) < QUEUE_ENOUGH):
+            query = self.next_query()
+            self.activity = SEARCH_MESSAGES.get(query.family, 'Searching business directories')
+            future = search_pool.submit(provider.search, query.text, query.region, query.page, lambda chosen=provider: self.permit(chosen))
+            jobs[future] = ('search', (query, provider), clock())
+            searching += 1
+        if (self.ai_passes < 2 and not running('ai') and (self.session['pages'] or not jobs and not self.queue)
+                and len(self.queue) < QUEUE_ENOUGH and self.permit(None)):
+            known = {row['Website'] for row in self.rows()}
+            future = search_pool.submit(ai_listing_urls, self.brief.regions, self.brief.industry, self.brief.submission_type,
+                                        deeper=bool(self.ai_passes), known_sites=known)
+            self.ai_passes += 1
+            jobs[future] = ('ai', None, clock())
+        while running('page') < min(limits.workers, limits.pages - self.session['pages']):
+            candidate = self.next_candidate()
+            if candidate is None:
+                break
+            if not searching and not running('roundup'):
+                self.activity = 'Verifying directory eligibility and submission URLs'
+            jobs[page_pool.submit(assess, candidate.url, self.accepted_regions, self.brief)] = ('page', candidate, clock())
+
+    def give_back(self, jobs):
+        """Unfinished work goes back in line for Find more."""
+        for future, (kind, item, _) in jobs.items():
+            future.cancel()
+            if kind == 'page':
+                self.attempts[domain(item.url)] -= 1
+                self.queue.append(item)
+            elif kind == 'search':
+                # A request already sent is billed. Its results stay cached for the next search.
+                if not future.cancelled():
+                    try:
+                        self.settle_bill(item[1], future.result(timeout=5))
+                    except Exception:  # Too slow to wait for, or failed; the usage record still counts it.
+                        pass
+                self.queries.append(item[0])
+            elif kind == 'roundup':
+                self.roundup_queue.append(item)
+            elif kind == 'presence':
+                self.presence_queue.append(item)
+            elif kind == 'ai':
+                self.ai_passes -= 1
+        jobs.clear()
+        self.unsettled = 0
 
     def receive(self, kind, item, future, additions):
         try:
@@ -557,9 +763,11 @@ class DiscoveryRun:
                 self.ai_failed, self.ai_passes = True, 2
                 return
             elif kind == 'roundup':
-                (base, url, heading, regions), _ = item
-                if base > 0:
-                    self.roundup_queue.append((-1, url, heading, regions))
+                if not item.retried:
+                    item.retried, item.base = True, -1
+                    self.roundup_queue.append(item)
+                return
+            elif kind == 'presence':
                 return
             else:
                 raise error
@@ -568,29 +776,41 @@ class DiscoveryRun:
         elif kind == 'search':
             self.take_search(*item, value)
         elif kind == 'roundup':
-            self.take_roundup(item[1], value)
+            self.take_roundup(item, value)
+        elif kind == 'presence':
+            self.receive_presence(item, value)
         elif kind == 'ai':
             for url in value:
-                self.enqueue(url, self.regions[0], 'AI search', 7)
+                self.enqueue(url, self.brief.regions[0], 'AI search', 7)
 
+    # Persistence
+    def state(self):
+        """Everything needed to carry on after a restart, as plain JSON values."""
+        def plain(value):
+            return sorted(value) if isinstance(value, set) else value
+        pending = list(self.jobs.values())
+        return {'fields': {name: plain(getattr(self, name)) for name in self.SAVED}, 'brief': self.brief.as_dict(), 'limits': self.limits.as_dict(),
+                'queries': [asdict(item) for item in (*self.queries, *(job[1][0] for job in pending if job[0] == 'search'))],
+                'queue': [asdict(item) for item in (*self.queue, *(job[1] for job in pending if job[0] == 'page'))],
+                'roundup_queue': [asdict(item) for item in (*self.roundup_queue, *(job[1] for job in pending if job[0] == 'roundup'))],
+                'presence_queue': [asdict(item) for item in (*self.presence_queue, *(job[1] for job in pending if job[0] == 'presence'))],
+                'roundups_seen': sorted(map(list, self.roundups_seen))}
 
-class RunStore:
-    """Keep recent runs in memory for Find more."""
-
-    def __init__(self, limit=12, lifetime=1800):
-        self.limit, self.lifetime = limit, lifetime
-        self.runs, self.lock = {}, Lock()
-
-    def add(self, run):
-        with self.lock:
-            now = monotonic()
-            idle = sorted((item for item in self.runs.values() if not item.lock.locked()), key=lambda item: item.touched)
-            for item in idle:
-                if now - item.touched > self.lifetime or len(self.runs) >= self.limit:
-                    self.runs.pop(item.id, None)
-            self.runs[run.id] = run
-
-    def get(self, run_id):
-        with self.lock:
-            run = self.runs.get(run_id) if isinstance(run_id, str) else None
-            return run if run and monotonic() - run.touched <= self.lifetime else None
+    @classmethod
+    def restore(cls, state, listing_key):
+        run = cls(Brief(**state['brief']), limits=Limits(**state['limits']), listing_key=listing_key)
+        for name, value in state['fields'].items():
+            current = getattr(run, name)
+            if isinstance(current, set):
+                value = set(value)
+            elif isinstance(current, defaultdict):
+                value = defaultdict(current.default_factory, value)
+            setattr(run, name, value)
+        run.queries = [Query(**item) for item in state['queries']]
+        run.queue = [Candidate(**item) for item in state['queue']]
+        run.roundup_queue = [Roundup(**item) for item in state['roundup_queue']]
+        run.presence_queue = [Presence(**item) for item in state['presence_queue']]
+        run.roundups_seen = {tuple(item) for item in state['roundups_seen']}
+        run.control = 'run'
+        run.recover()
+        return run

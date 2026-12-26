@@ -11,11 +11,21 @@ from fake_web import FakeWeb, install
 def isolated(tmp_path, monkeypatch):
     import authority
     import discovery
+    import public_web
+    import search_provider
     import server
+    import storage
+    import usage
     monkeypatch.setattr(discovery, 'PAUSE_SECONDS', 0.01)
     monkeypatch.setattr(server, 'EXPORT_HISTORY', tmp_path / 'history.sqlite3')
     monkeypatch.setattr(authority, 'DATABASE', tmp_path / 'authority.sqlite3')
-    for name in ('SEARCH_BUDGET', 'PAGE_BUDGET', 'MAX_SECONDS', 'BRAVE_API_KEY', 'OPENAI_API_KEY'):
+    monkeypatch.setattr(storage, 'DATABASE', tmp_path / 'research.sqlite3')
+    monkeypatch.setattr(public_web, 'HOST_INTERVAL', 0)
+    monkeypatch.setattr(usage, '_month', {})
+    search_provider.cache.clear()
+    public_web.recent_pages.clear()
+    for name in ('SEARCH_BUDGET', 'PAGE_BUDGET', 'MAX_SECONDS', 'BRAVE_API_KEY', 'OPENAI_API_KEY', 'MONTHLY_REQUESTS', 'BRAVE_PRICE_PER_1000',
+                 'SATURATION_SEARCHES', 'PUBLIC_RUN_REQUESTS', 'BRAVE_REQUESTS_PER_SECOND'):
         monkeypatch.delenv('LISTINGFINDER_' + name, raising=False)
     monkeypatch.delenv('MOZ_API_TOKEN', raising=False)
     monkeypatch.setattr(server, 'moz_settings', lambda: ('', '50'))

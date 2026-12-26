@@ -6,11 +6,13 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).parents[1]), str(Path(__file__).parent)]
 import authority
 import server
+import storage
 from fake_web import FakeSearch, FakeWeb, install, publishers
 
 port, folder = int(sys.argv[1]), Path(sys.argv[2])
 folder.mkdir(parents=True, exist_ok=True)
 server.EXPORT_HISTORY, authority.DATABASE = folder / 'history.sqlite3', folder / 'authority.sqlite3'
+storage.DATABASE = folder / 'research.sqlite3'
 web = FakeWeb()
 urls = publishers(web, 140, extra='Free business listing. Premium listing from $20.')
 web.pages['https://blocked-directory.com/add-business'] = 403

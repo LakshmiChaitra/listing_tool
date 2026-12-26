@@ -7,7 +7,7 @@ import discovery
 import pricing
 import public_web
 from public_web import PageUnavailable
-from search_provider import EMPTY, OK, SearchPage
+from search_provider import EMPTY, NO_BUDGET, OK, SearchPage
 
 FORM = '<form><input name="company_name"><input name="website"><button>Add your business</button></form>'
 WORLD = 'We list businesses from around the world in all industries.'
@@ -37,17 +37,21 @@ class FakeWeb:
 class FakeSearch:
     name, max_page, parallel = 'Mock search', 10, 4
 
-    def __init__(self, urls=(), per_page=20, status=None):
+    def __init__(self, urls=(), per_page=20, status=None, paid=False):
+        self.paid = paid
         self.urls, self.per_page, self.status, self.requests = list(urls), per_page, status, []
 
-    def search(self, query, region, page=1):
+    def search(self, query, region, page=1, permit=lambda: True):
+        if not permit():
+            return SearchPage(status=NO_BUDGET, calls=0)
         self.requests.append((query, region, page))
         if self.status:
             return SearchPage(status=self.status)
+        billed = int(self.paid)
         batch = self.urls[(page - 1) * self.per_page:page * self.per_page]
         hits = [{'href': url, 'title': f'{urlsplit(url).hostname} business directory', 'body': 'Add your business'}
                 for url in batch]
-        return SearchPage(hits, OK if hits else EMPTY, len(self.urls) > page * self.per_page)
+        return SearchPage(hits, OK if hits else EMPTY, len(self.urls) > page * self.per_page, billed=billed)
 
 
 def publishers(web, count, **options):
@@ -61,6 +65,7 @@ def publishers(web, count, **options):
 
 def install(web, providers):
     public_web.robots_rules.cache_clear()
+    public_web.recent_pages.clear()
     patches = [patch.object(public_web, 'fetch_document', web.fetch), patch.object(pricing, 'fetch_document', web.fetch),
                patch.object(discovery, 'configured_providers', lambda: list(providers)),
                patch.object(discovery, 'ai_search_enabled', lambda: False)]

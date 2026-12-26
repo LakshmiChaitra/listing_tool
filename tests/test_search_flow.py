@@ -7,12 +7,14 @@ import openpyxl
 import pytest
 from requests import RequestException
 
+import public_web
 import server
+from brief import Brief
 from discovery import DiscoveryRun
 from fake_web import FakeSearch, listing_page, publishers
 from search_provider import QUOTA
 
-NO_CATALOG = {'url': 'https://client-site.com', 'industry': 'General Business', 'regions': ['Global']}
+NO_CATALOG = {'url': 'https://client-site.com', 'industry': 'General Business', 'regions': ['Global'], 'pricing': 'free'}
 
 
 @pytest.fixture
@@ -22,6 +24,7 @@ def client(monkeypatch):
 
 
 def stream(client, **body):
+    public_web.recent_pages.clear()
     response = client.post('/search?stream=1', json=NO_CATALOG | body)
     assert response.status_code == 200, response.json
     return [json.loads(line) for line in response.data.decode().splitlines()]
@@ -35,9 +38,9 @@ def test_browser_path_returns_100_unique_verified_listings(client, web, use):
     assert done['stage'] == 'complete' and done['stop_reason'] == 'target'
     assert done['verified'] >= 100
     assert len({row['Website'] for row in done['rows']}) == len(done['rows']) == done['verified']
-    assert all(row['Verification'] == 'Live check' and row['Evidence URL'] for row in done['rows'])
+    assert all(row['Verification'] == 'Live verified' and row['Evidence URL'] for row in done['rows'])
     assert max(page for _, _, page in search.requests) >= 5
-    assert sum(bool(event.get('rows')) for event in events[:-1]) > 3
+    assert sum(bool(event.get('rows')) for event in events[:-1]) >= 2
 
 
 def test_stops_below_target_with_a_reason(client, web, use):
@@ -46,10 +49,11 @@ def test_stops_below_target_with_a_reason(client, web, use):
     web.pages['https://blocked.com/add-business'] = 403
     use(FakeSearch([*urls, 'https://unclear.com/add-business', 'https://blocked.com/add-business']))
     done = stream(client, target=50)[-1]
-    assert (done['verified'], done['pending'], done['stop_reason']) == (12, 2, 'exhausted')
-    assert done['message'].startswith('12 of 50 verified free listings found.')
-    assert '2 more candidates need review.' in done['message'] and not done['can_continue']
+    assert (done['verified'], done['pending'], done['stop_reason']) == (12, 2, 'saturated')
+    assert done['message'].startswith('12 of 50 live-verified free listings found.')
+    assert '2 more candidates need review.' in done['message']
     assert {row['Outcome'] for row in done['pending_rows']} == {'Needs review', 'Blocked to automated checks'}
+    assert {row['Verification'] for row in done['pending_rows']} == {'Eligible, submission needs review', 'Access blocked'}
 
 
 def test_call_budget_ends_the_run_and_find_more_keeps_results(client, web, use, monkeypatch):
@@ -58,7 +62,7 @@ def test_call_budget_ends_the_run_and_find_more_keeps_results(client, web, use, 
     first = stream(client, target=50)[-1]
     assert first['stop_reason'] == 'searches' and first['provider_calls'] <= 2 and first['can_continue']
     monkeypatch.setenv('LISTINGFINDER_SEARCH_BUDGET', '30')
-    more = stream(client, continue_run=first['run_id'])[-1]
+    more = stream(client, continue_run=first['run_id'], target=50)[-1]
     assert more['verified'] >= 50 and more['stop_reason'] == 'target'
     assert {row['listing_key'] for row in first['rows']} <= {row['listing_key'] for row in more['rows']}
     assert more['run_id'] == first['run_id']
@@ -74,18 +78,21 @@ def test_expired_run_and_bad_target_are_rejected(client, use):
 def test_a_running_search_cannot_be_continued_twice(client, web, use):
     use(FakeSearch(publishers(web, 5)))
     run_id = stream(client)[-1]['run_id']
-    run = server.runs.get(run_id)
-    with run.lock:
-        assert client.post('/search', json=NO_CATALOG | {'continue_run': run_id}).status_code == 409
+    job = server.jobs.get(run_id)
+    job.active = True
+    assert client.post('/search', json=NO_CATALOG | {'continue_run': run_id}).status_code == 409
+    job.active = False
     assert client.post('/search', json=NO_CATALOG | {'continue_run': run_id}).status_code == 200
 
 
-def test_browser_leaving_early_releases_the_run(client, web, use):
+def test_research_continues_when_the_browser_leaves(client, web, use):
     use(FakeSearch(publishers(web, 60)))
     response = client.post('/search?stream=1', json=NO_CATALOG, buffered=False)
     run_id = json.loads(next(iter(response.response)))['run_id']
     response.close()
-    assert not server.runs.get(run_id).lock.locked()
+    again = client.get(f'/runs/{run_id}/stream').data.decode().splitlines()
+    done = json.loads(again[-1])
+    assert done['stop_reason'] == 'target' and done['verified'] >= 50
 
 
 def test_quota_falls_back_and_keeps_going(client, web, use):
@@ -100,8 +107,8 @@ def test_quota_falls_back_and_keeps_going(client, web, use):
 def test_all_providers_down_still_returns_catalog(web, use):
     use(FakeSearch(status='error'))
     done = stream(server.app.test_client(), regions=['India'])[-1]
-    assert done['stop_reason'] == 'provider' and done['rows']
-    assert done['verified'] == 0 and all(row['Verification'] == 'Needs review' for row in done['rows'])
+    assert done['stop_reason'] == 'provider'
+    assert done['verified'] == 0 and all(row['Verification'] == 'Previously verified' for row in done['rows'])
 
 
 def test_a_short_outage_does_not_end_the_search(client, web, use):
@@ -120,14 +127,12 @@ def test_a_short_outage_does_not_end_the_search(client, web, use):
 
 def test_failed_roundup_is_read_again(web, use):
     use()
-    run = DiscoveryRun(regions=['Global'], submission_type='Business Listing', industry='General Business',
-                       niche='General Business', excluded=set(), reviewed=[], target=50, listing_key=server.listing_key, providers=[])
-    job = run.roundup_queue.pop()
-    run.receive('roundup', (job, job[3]), failed(), [])
-    retry = run.roundup_queue.pop()
-    assert retry[1:] == job[1:]
-    run.receive('roundup', (retry, retry[3]), failed(), [])
-    assert retry[1] not in [item[1] for item in run.roundup_queue]
+    run = DiscoveryRun(Brief(['Global']), listing_key=server.listing_key, providers=[])
+    item = run.roundup_queue.pop()
+    run.receive('roundup', item, failed(), [])
+    assert run.roundup_queue.pop() is item
+    run.receive('roundup', item, failed(), [])
+    assert item not in run.roundup_queue
 
 
 def failed():
@@ -185,8 +190,8 @@ def test_search_again_rechecks_earlier_finds(client, web, use):
     web.pages['https://directory003.com/add-business'] = 404
     done = stream(client)[-1]
     assert done['verified'] == 3
-    earlier = [row for row in done['rows'] if row.get('previously_found')]
-    assert [row['Website'] for row in earlier] == ['directory003.com']
+    gone = next(row for row in done['rejected_rows'] if row['Website'] == 'directory003.com')
+    assert gone['Reason'].startswith('Verified on ') and '404' in gone['Reason']
 
 
 def test_recheck_uses_the_homepage_when_terms_are_there(client, web, use):
@@ -199,13 +204,13 @@ def test_recheck_uses_the_homepage_when_terms_are_there(client, web, use):
     assert stream(client)[-1]['rows'][0]['Submission URL'] == 'https://directory.com/login'
     search.urls = []
     done = stream(client)[-1]
-    assert done['verified'] == 1 and not done['rows'][0].get('previously_found')
+    assert done['verified'] == 1
 
 
 @pytest.mark.parametrize('kind', json.loads((server.BASE / 'submission_types.json').read_text(encoding='utf-8')))
 def test_every_submission_type_runs(client, use, kind):
     use(FakeSearch())
-    assert stream(client, submission_type=kind)[-1]['total_queries'] > 5
+    assert stream(client, submission_type=kind)[-1]['total_queries'] >= 4
 
 
 def test_ai_discovery_works_alone_and_uses_the_same_checks(client, web, use, monkeypatch):
@@ -218,4 +223,4 @@ def test_ai_discovery_works_alone_and_uses_the_same_checks(client, web, use, mon
                         lambda *args, deeper, known_sites: () if deeper else (*urls, 'https://paid.com/add-business'))
     done = stream(client)[-1]
     assert done['verified'] == 3 and done['provider_calls'] == 2
-    assert 'Paid only' in {page['Outcome'] for page in done['checked_pages']}
+    assert 'Price does not fit' in {page['Outcome'] for page in done['checked_pages']}

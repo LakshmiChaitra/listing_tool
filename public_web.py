@@ -2,8 +2,10 @@
 import http.client
 import ipaddress
 import socket
+from collections import OrderedDict
 from functools import lru_cache
-from time import monotonic
+from threading import Lock
+from time import monotonic, sleep
 from urllib.robotparser import RobotFileParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -13,6 +15,11 @@ from requests.utils import requote_uri
 REDIRECTS = {301, 302, 303, 307, 308}
 MAX_BYTES = 1_500_000
 MAX_SECONDS = 15
+AGENT = 'ListingFinder'
+# Leave this many seconds between two requests to one website, or longer when its robots.txt asks for it.
+HOST_INTERVAL = 0.4
+LONGEST_CRAWL_DELAY = 6
+CACHE_BYTES, CACHE_SECONDS = 40_000_000, 900
 
 
 class PageUnavailable(RequestException):
@@ -53,13 +60,71 @@ def robots_rules(origin):
     return rules
 
 
-def fetch_permitted(url):
-    """Read a page for discovery only where the publisher's robots.txt permits it."""
+class RecentPages:
+    """Reuse a page read a few minutes ago instead of asking the publisher again."""
+
+    def __init__(self):
+        self.pages, self.size, self.lock = OrderedDict(), 0, Lock()
+
+    def get(self, url):
+        with self.lock:
+            stored = self.pages.get(url)
+            return stored[1] if stored and monotonic() - stored[0] < CACHE_SECONDS else None
+
+    def put(self, url, page):
+        with self.lock:
+            if url in self.pages:
+                self.size -= len(self.pages.pop(url)[1][0])
+            self.pages[url] = monotonic(), page
+            self.size += len(page[0])
+            while self.size > CACHE_BYTES:
+                self.size -= len(self.pages.popitem(last=False)[1][1][0])
+
+    def clear(self):
+        with self.lock:
+            self.pages.clear()
+            self.size = 0
+
+
+recent_pages = RecentPages()
+_next_visit, _visits = {}, Lock()
+
+
+def take_turn(host, delay=0):
+    """Space out requests to one host across all threads."""
+    gap = max(HOST_INTERVAL, min(delay or 0, LONGEST_CRAWL_DELAY))
+    with _visits:
+        now = monotonic()
+        start = max(now, _next_visit.get(host, 0))
+        _next_visit[host] = start + gap
+        if len(_next_visit) > 5000:
+            for name in [name for name, ready in _next_visit.items() if ready < now]:
+                del _next_visit[name]
+    if start > now:
+        sleep(start - now)
+
+
+def require_permission(url):
+    """Raise when the publisher's robots.txt keeps automated tools out, and wait for this host's turn."""
     page = urlsplit(url)
     rules = robots_rules(f'{page.scheme}://{page.netloc}')
-    if rules and not rules.can_fetch('ListingFinder', url):
+    if rules and not rules.can_fetch(AGENT, url):
         raise PageUnavailable('The publisher asks automated tools not to read this page.', 'robots')
-    return fetch_html(url)
+    try:
+        delay = float(rules.crawl_delay(AGENT) or 0) if rules else 0
+    except (TypeError, ValueError):
+        delay = 0
+    take_turn(page.netloc.lower(), delay)
+
+
+def fetch_permitted(url):
+    """Read a page for discovery only where the publisher's robots.txt permits it."""
+    if stored := recent_pages.get(url):
+        return stored
+    require_permission(url)
+    page = fetch_html(url)
+    recent_pages.put(url, page)
+    return page
 
 
 def read_body(response, limit, deadline):

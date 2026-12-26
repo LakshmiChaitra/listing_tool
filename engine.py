@@ -6,7 +6,12 @@ from urllib.parse import unquote, urlsplit, urljoin
 import tldextract
 from bs4 import BeautifulSoup
 from requests import RequestException
-from pricing import INACTIVE_FREE, FREE, PRICING_LINK, price_evidence
+import page_facts as facts
+from page_facts import DIRECTORY as DIRECTORY_HEADING
+from brief import GENERAL, TERMS, Brief
+from categories import CATEGORIES
+from page_facts import Page
+from pricing import INACTIVE_FREE, FREE, PRICE, PRICING_LINK, price_evidence
 from public_web import fetch_html, fetch_permitted
 BASE=Path(__file__).parent
 extract=tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
@@ -26,6 +31,11 @@ def text(s):
     return ' '.join(s.stripped_strings)
 CATS={'Education':['education','learning','grammar','language','student','teacher','course','school'], 'Technology':['software','saas','developer','technology','artificial intelligence','api'], 'Healthcare':['health','medical','clinic','patient','therapy'], 'Finance':['finance','accounting','investment','insurance'], 'Real Estate':['property','real estate','housing'], 'Travel':['travel','hotel','tourism'], 'Marketing':['marketing','advertising','seo'], 'Manufacturing':['manufacturing','industrial','supplier'], 'Legal':['legal','lawyer','attorney'], 'Retail':['shop','store','products','shopping','retail','clothing','apparel','fashion','boutique','thrift']}
 
+# Verification statuses. Only LIVE counts toward a research target.
+LIVE, PREVIOUS, ELIGIBLE, ACCESS_BLOCKED, UNVERIFIED, IRRELEVANT, REJECTED = (
+    'Live verified', 'Previously verified', 'Eligible, submission needs review', 'Access blocked', 'Unverified',
+    'Irrelevant', 'Rejected')
+
 SUBMISSION_TYPES = json.loads((BASE / 'submission_types.json').read_text(encoding='utf-8'))
 BUSINESS_LISTING = 'Business Listing'
 LOCAL_SUBMISSION_TYPES = {BUSINESS_LISTING, 'Classified Submission'}
@@ -38,6 +48,15 @@ UAE = 'United Arab Emirates'
 US_CITY_REGIONS = {f'{city}, {state}, USA' for state, cities in CITIES['USA'].items() for city in cities}
 UAE_CITY_REGIONS = {f'{city}, {UAE}' for city in CITIES[UAE]}
 CITY_REGIONS = US_CITY_REGIONS | UAE_CITY_REGIONS
+
+
+def is_local(region):
+    """A city or state, written as "Place, Country" or "City, State, Country"."""
+    return ', ' in region
+
+
+def country_of(region):
+    return region.rsplit(', ', 1)[-1]
 
 
 OPTIONAL_COST = re.compile(r'\bpaid (?:upgrades?|plans?|features?|additions?|promotions?|options?|extras?)|\bpremium\b|\boptional paid', re.I)
@@ -80,7 +99,7 @@ def reviewed_rows(category, regions, excluded, submission_type, *, paid=False):
             'Evidence URL': record['source'],
             'Status': 'Publisher review; live availability and eligibility pending',
             'DA': None, 'PA': None, 'Spam score': None,
-            'Verification': 'Publisher review', 'Checked on': record['checked'],
+            'Verification': PREVIOUS, 'Checked on': record['checked'],
             'Locations served': [selected for selected in regions if selected in markets] or [region],
             'Pricing status': PRICE_PAID if paid else FREE_UPGRADES if OPTIONAL_COST.search(
                 record['evidence'] + ' ' + record['requirements']) else FREE_ONLY,
@@ -157,7 +176,7 @@ REGIONAL_MARKETS = {
     'United Arab Emirates': r'united arab emirates|uae|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain|الإمارات|الامارات|دبي|أبوظبي|أبو ظبي|الشارقة',
     'India': r'india|indian|bharat|भारत|मुंबई|दिल्ली|bengaluru|bangalore|mumbai|new delhi|hyderabad|chennai|pune|kolkata|ahmedabad|jaipur|surat|lucknow|kerala|gujarat|maharashtra',
     'Qatar': r'qatar|doha|قطر|الدوحة|دوحة',
-    'Global': r'worldwide|across the world|global (?:business|supplier|company) directory|international (?:business|supplier|company) directory|businesses from around the world|across multiple countries',
+    'Global': r'worldwide|world.?s (?:largest|leading|biggest) [\w ]{0,30}(?:directory|marketplace)|any country|all countries|every country|\d{2,3}\+? countries|across the (?:world|globe)|around the (?:world|globe)|businesses? globally|global (?:business|supplier|company) directory|international (?:business|supplier|company) directory|businesses from around the world|across multiple countries',
 }
 
 
@@ -183,7 +202,28 @@ def mentions_any(phrases, context):
     return bool(re.search(r'(?<!\w)(?:' + pattern + r')(?!\w)', context, re.I))
 
 
+def matches_place(region, page, url, context):
+    """Match "City, Country" or "City, State, Country" for places outside the built-in lists."""
+    place, country = region.split(', ')[0], country_of(region)
+    headings = ' '.join(tag.get_text(' ', strip=True) for tag in page.select('title, h1, h2'))
+    parsed = urlsplit(url)
+    focus = f"{headings} {re.sub(r'[-_/.]+', ' ', unquote((parsed.hostname or '') + parsed.path))}"
+    if not mentions_any((place, *PLACE_ALIASES.get(place, ())), focus):
+        return False
+    # Several countries can share a city name, so the page must also point to the right one.
+    named = re.compile(r'(?<!\w)(?:' + REGIONAL_MARKETS.get(country, re.escape(country)) + r')(?!\w)', re.I)
+    others = [name for name in region.split(', ')[1:]]
+    return bool((parsed.hostname or '').endswith('.' + COUNTRY_DOMAINS.get(country, '?')) or mentions_any(others, focus + ' ' + context)
+                or named.search(context.replace(place, ' ')))
+
+
+PLACE_ALIASES = {'Bengaluru': ('Bangalore',), 'Bangalore': ('Bengaluru',), 'Mumbai': ('Bombay',), 'Kolkata': ('Calcutta',),
+                 'Chennai': ('Madras',), 'Gurugram': ('Gurgaon',), 'Kochi': ('Cochin',), 'Mysuru': ('Mysore',), 'New Delhi': ('Delhi',)}
+
+
 def matches_market(region, page, url, context):
+    if is_local(region) and region not in CITY_REGIONS and not region.endswith(', USA'):
+        return matches_place(region, page, url, context)
     if region in CITY_REGIONS or region.endswith(', USA'):
         parsed = urlsplit(url)
         headings = ' '.join(tag.get_text(' ', strip=True) for tag in page.select('title, h1, h2'))
@@ -213,23 +253,6 @@ EXPLICIT_ACTION = re.compile(
     r'|\bfree (?:business )?listing\b', re.I)
 
 
-def business_routes(page, url):
-    for link in page.find_all('a', href=True):
-        label = ' '.join((link.get_text(' ', strip=True), link.get('aria-label', ''), link.get('title', '')))
-        if not BUSINESS_ACTION.search(label):
-            continue
-        try:
-            target = urljoin(url, link['href']).split('#', 1)[0]
-            parsed = urlsplit(target)
-        except ValueError:
-            continue
-        if (target != url and parsed.scheme in ('http', 'https')
-                and domain(target) == domain(url)
-                and (ACTION_PATH.search(parsed.path) or LOGIN_PATH.search(parsed.path) or EXPLICIT_ACTION.search(label))
-                and not INFO_PATH.search(parsed.path)):
-            yield target
-
-
 def has_listing_form(page):
     for form in page.find_all('form'):
         fields = form.select('input:not([type="hidden"]), textarea, select')
@@ -253,7 +276,7 @@ def has_account_form(page):
 
 
 # National directories count for a city or state when the page names the country it covers.
-COUNTRY_NAMES = {'USA': r'united states|usa|u\.s\.a?\.?|america|american|nationwide',
+COUNTRY_NAMES = {'India': r'india|indian|bharat|भारत', 'USA': r'united states|usa|u\.s\.a?\.?|america|american|nationwide',
                  UAE: r'united arab emirates|uae|emirates|الإمارات|الامارات'}
 COUNTRY_DOMAINS = {'USA': 'us', UAE: 'ae', 'India': 'in', 'Qatar': 'qa', 'United Kingdom': 'uk', 'Germany': 'de',
                    'France': 'fr', 'Netherlands': 'nl', 'Italy': 'it', 'Spain': 'es', 'Portugal': 'pt', 'Brazil': 'br',
@@ -266,20 +289,23 @@ COUNTRY_DOMAINS = {'USA': 'us', UAE: 'ae', 'India': 'in', 'Qatar': 'qa', 'United
 
 def national_coverage(region, page, url):
     """Return the country whose directory also takes businesses in the selected city or state."""
-    country = region.rsplit(', ', 1)[-1]
-    if country == region or country not in COUNTRY_NAMES:
+    country = country_of(region)
+    if not is_local(region):
         return ''
     parsed = urlsplit(url)
     headings = ' '.join(tag.get_text(' ', strip=True) for tag in page.select('title, h1, h2'))
     focus = headings + ' ' + re.sub(r'[-_/]+', ' ', unquote((parsed.hostname or '') + parsed.path))
-    if country == UAE:
+    if country not in (UAE, 'USA'):
+        elsewhere = [name for state, cities in TERMS['states'].get(country, {}).items() for name in (state, *cities)]
+        elsewhere = [name for name in (*elsewhere, *TERMS['places'].get(country, ())) if name not in region]
+    elif country == UAE:
         elsewhere = [name for city, names in CITIES[UAE].items() if f'{city}, {UAE}' != region for name in (city, *names)]
     else:
         elsewhere = [*CITIES['USA'], *(city for cities in CITIES['USA'].values() for city in cities)]
-    if mentions_any(elsewhere, focus):
+    if elsewhere and mentions_any(elsewhere, focus):
         return ''
-    named = re.search(r'(?<!\w)(?:' + COUNTRY_NAMES[country] + r')(?!\w)', focus, re.I)
-    return country if named or (parsed.hostname or '').endswith('.' + COUNTRY_DOMAINS[country]) else ''
+    named = re.search(r'(?<!\w)(?:' + COUNTRY_NAMES.get(country, re.escape(country)) + r')(?!\w)', focus, re.I)
+    return country if named or (parsed.hostname or '').endswith('.' + COUNTRY_DOMAINS.get(country, '?')) else ''
 
 
 COUNTRY_LIST = [name for name in json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))]
@@ -318,6 +344,12 @@ def established(region, pages, context):
                 or len(market.findall(context)) >= 3 or len(set(ANY_COUNTRY.findall(context))) >= 15)
 
 
+def worldwide(pages, context):
+    """The publisher says it takes businesses from any country, or lists many of them."""
+    return bool(any(matches_market('Global', page, url, context) for page, url in pages)
+                or len(set(ANY_COUNTRY.findall(context))) >= 15)
+
+
 def served_locations(regions, pages, context):
     """Map each selected location the page covers to a short reason."""
     served = {}
@@ -338,27 +370,33 @@ def served_locations(regions, pages, context):
             country = next(filter(None, (national_coverage(region, page, url) for page, url in pages)), '')
             if country:
                 served[region] = f'{country} directory that covers {region.split(", ")[0]}'
+            elif not named and worldwide(pages, context):
+                served[region] = f'Worldwide directory that also covers {region.split(", ")[0]}'
     return served
 
 
-def industry_fit(category, context, broad):
-    if category not in CATS:
-        return 'Industry limits not checked'
+def industry_fit(industries, context, broad):
+    """Explain why a general directory suits the chosen industries, or return ''."""
+    chosen = [name for name in industries if name in CATS]
+    if not chosen:
+        return 'No industry limit found'
     if broad.search(context):
         return 'Open to all industries'
     present = {name for name, words in CATS.items()
                if any(re.search(r'\b' + re.escape(word) + r's?\b', context, re.I) for word in words)}
-    if category in present:
-        return f'Mentions {category.lower()} businesses'
+    if matched := [name for name in chosen if name in present]:
+        return f'Mentions {matched[0].lower()} businesses'
     # A directory with this many sectors on one page is a general one.
-    return 'Lists businesses across many industries' if len(present) >= 6 else ''
+    return 'Lists businesses across many industries' if len(present) >= 4 else ''
 
 
 NEGATED = re.compile(r'\b(?:no|not|never|formerly|discontinued)\s+(?:an?\s+)?$', re.I)
 UPGRADE = re.compile(r'\b(?:premium|featured|sponsored|gold|platinum) (?:business )?(?:listings?|plans?|packages?|profiles?|memberships?)\b', re.I)
 VERIFIED, PAID_ONLY, UNCONFIRMED, NO_ROUTE, BLOCKED, GONE, UNREACHABLE, INELIGIBLE = (
     'verified', 'paid', 'unconfirmed', 'no route', 'blocked', 'gone', 'unreachable', 'ineligible')
-FREE_ONLY, FREE_UPGRADES, PRICE_PAID, PRICE_UNKNOWN = 'Free', 'Free with optional upgrades', 'Paid', 'Unknown'
+UNCLEAR = 'unclear'
+FREE_ONLY, FREE_UPGRADES, PRICE_PAID, PRICE_UNKNOWN = 'Free', 'Freemium', 'Paid', 'Unknown'
+PRICE_MEMBERSHIP, PRICE_INVITATION = 'Membership required', 'Invitation required'
 
 
 # The pricing checker also accepts blogs, images and ads. A business listing needs its own claim.
@@ -381,9 +419,9 @@ def free_statement(contents, *patterns):
     return None
 
 
-def result(url, outcome, reason, *, row=None, pricing=PRICE_UNKNOWN, evidence=''):
+def result(url, outcome, reason, *, row=None, pricing=PRICE_UNKNOWN, evidence='', resource=False):
     return {'url': url, 'outcome': outcome, 'reason': reason, 'row': row, 'pricing': pricing,
-            'evidence': evidence or url}
+            'evidence': evidence or url, 'resource': resource}
 
 
 def unavailable(url, error):
@@ -408,115 +446,342 @@ def upgrade_status(evidence, contents):
     return FREE_UPGRADES if evidence.get('upgrade') or UPGRADE.search(contents) else FREE_ONLY
 
 
-def verified_row(actual, category, region, kind, served, free, source, status, price, fit, account):
+def verified_row(actual, category, region, kind, served, price, status, fit, route):
+    today = date.today().isoformat()
+    paid = price['status'] in (PRICE_PAID, PRICE_MEMBERSHIP, PRICE_INVITATION)
     return {
         'Website': domain(actual), 'Submission URL': actual, 'Category': category,
         'Search region': region, 'Submission Type': kind,
-        'Free evidence': free, 'Evidence URL': source, 'Status': status,
+        'Free evidence': price['quote'] if not paid else '', 'Evidence URL': price['source'] or actual, 'Status': status,
         'DA': None, 'PA': None, 'Spam score': None,
-        'Verification': 'Live check', 'Checked on': date.today().isoformat(), 'Pricing status': price,
-        'Locations served': list(served),
-        'Submission route': 'Publisher account needed' if account else 'Direct submission page',
+        'Verification': LIVE, 'Checked on': today, 'Pricing status': price['status'],
+        'Listing cost': price['cost'], 'Currency': price['currency'], 'Billing': price['billing'], 'Free limits': price['limits'],
+        'Pricing evidence': price['quote'] or price['note'], 'Pricing evidence URL': price['source'], 'Pricing checked on': today if price['source'] else '',
+        'Locations served': list(served), 'Industry fit': fit,
+        'Submission route': route,
         'Match reason': ' · '.join(filter(None, (served.get(region, ''), fit))),
     }
 
 
-BROAD_DIRECTORY = re.compile(r'\b(?:all (?:industries|business categories|sectors|kinds of business(?:es)?)|each industry'
-                             r'|any (?:business category|industry|type of business)|every industry'
-                             r'|جميع القطاعات|جميع الأنشطة)\b', re.I)
+BROAD_DIRECTORY = re.compile(r'\b(?:all (?:industries|business categories|sectors|types of business(?:es)?|kinds of business(?:es)?)|each industry'
+                             r'|any (?:business category|industry|type of business|kind of business)|every (?:industry|sector|type of business)|across (?:all )?industries'
+                             r'|businesses of (?:all|every|any) (?:kinds?|types?|sizes?)|جميع القطاعات|جميع الأنشطة)\b', re.I)
+# Routes that only some research categories accept.
+EXTRA_ROUTES = {
+    'membership': r'(?:become (?:a |our )?(?:corporate |business |company )?member|join (?:the |our )?(?:chamber|association|council|federation|network|now|today|us)'
+                  r'|membership (?:application|form|registration)|apply for (?:corporate )?membership|(?:join|apply)(?: now| online)?)',
+    'supplier': r'(?:become (?:a |an )?(?:supplier|vendor|seller|merchant|provider)|(?:register|sign ?up|join|apply) as (?:a |an )?(?:supplier|vendor|seller|merchant|manufacturer|exporter|provider|company)'
+                r'|(?:supplier|vendor|seller|manufacturer|exporter|company|business) (?:registration|sign ?up|application|account)|sell (?:on|with) (?!us\b)\w+|start selling|open (?:a |your )(?:store|shop|online store)'
+                r'|list your (?:products|factory|services|catalog\w*)|add your (?:products|factory|catalog\w*))',
+}
+EXTRA_PATH = {'membership': r'member|join|apply', 'supplier': r'supplier|vendor|sell|merchant|regist|sign-?up|join'}
+CONTACT_ROUTE = re.compile(
+    r'\b(?:to (?:add|list|submit|register|include) (?:your |a )?(?:business|company|listing|organi[sz]ation)[^.!?]{0,60}(?:email|e-mail|contact|write to|call)'
+    r'|(?:email|contact|write to) (?:us|our team|[\w.+-]+@[\w.-]+) to (?:add|list|submit|include|be listed|get listed))\b', re.I)
+WEBSITE_FIELD = re.compile(r'web ?site|url|homepage|web address', re.I)
+TIME_LIMITED = re.compile(r'\b(?:free (?:listing |basic listing )?for (?:the first |one |a |1 |\d+ )(?:year|month|\d+ months?|days?)|valid for (?:one|1) year)\b', re.I)
 
 
-def assess_business(url, regions, category):
+def action_patterns(brief):
+    """The submission wording and paths this research category accepts."""
+    extras = CATEGORIES[brief.category].routes
+    if not extras:
+        return BUSINESS_ACTION, ACTION_PATH
+    return (re.compile('|'.join((BUSINESS_ACTION.pattern, *(rf'\b{EXTRA_ROUTES[name]}\b' for name in extras))), re.I),
+            re.compile('|'.join((ACTION_PATH.pattern, *(rf'(?:^|/)[^/]*(?:{EXTRA_PATH[name]})' for name in extras))), re.I))
+
+
+def find_routes(pages, action, action_path):
+    """Rank same-site links whose label offers a business submission."""
+    routes = {}
+    for page in pages:
+        for target, tag in page.links():
+            label = ' '.join((tag.get_text(' ', strip=True), tag.get('aria-label', ''), tag.get('title', '')))[:160]
+            if not action.search(label):
+                continue
+            parsed = urlsplit(target)
+            if (target == page.url or parsed.scheme not in ('http', 'https') or domain(target) != domain(page.url)
+                    or INFO_PATH.search(parsed.path)
+                    or not (action_path.search(parsed.path) or LOGIN_PATH.search(parsed.path) or EXPLICIT_ACTION.search(label))):
+                continue
+            rank = (2 * bool(action_path.search(parsed.path)) + bool(EXPLICIT_ACTION.search(label))
+                    - 2 * bool(re.search(r'claim|login|log-in|signin', parsed.path, re.I)))
+            routes[target] = max(rank, routes.get(target, -9))
+    return sorted(routes, key=lambda target: -routes[target])
+
+
+def sitemap_routes(url):
+    """Look for a submission page in the sitemap when no page links to one."""
+    try:
+        data, final = fetch_permitted(urljoin(url, '/sitemap.xml'))
+    except RequestException:
+        return []
+    found = re.findall(r'<loc>\s*(?:<!\[CDATA\[)?\s*(https?://[^\s<\]]+)', data.decode('utf-8', 'replace'))
+    return [link for link in found if domain(link) == domain(url) and re.search(
+        r'/(?:add|submit|list|register)[-_]?(?:your[-_]?|a[-_]?|my[-_]?)?(?:business|company|listing)/?(?:$|\?)', link, re.I)][:2]
+
+
+def form_details(soup):
+    """Say whether a submission form takes a website address and whether it is guarded by a CAPTCHA."""
+    fields = ' '.join(f"{field.get('name', '')} {field.get('placeholder', '')} {field.get('type', '')} {field.get('aria-label', '')}"
+                      for field in soup.select('form input, form textarea'))
+    return 'Yes' if WEBSITE_FIELD.search(fields) else 'Not stated'
+
+
+CURRENCIES = {'$': 'USD', 'US$': 'USD', 'CA$': 'CAD', 'A$': 'AUD', '₹': 'INR', '€': 'EUR', '£': 'GBP'}
+
+
+def listing_price(pages, extra=()):
+    """Classify what a business pays to be published, from the publisher's own wording."""
+    contents = [(page.text, page.url) for page in pages] + list(extra)
+    price = {'status': PRICE_UNKNOWN, 'cost': None, 'currency': '', 'billing': '', 'limits': '', 'quote': '', 'source': '', 'note': ''}
+    free = source = None
+    for text_, address in contents:
+        if free := free_statement(text_, FREE_PROFILE, FREE_BUSINESS, FREE_PLACEMENT):
+            source = address
+            break
+    terms = pricing_terms(contents)
+    required = terms.get('required')
+    if not required:
+        for text_, address in contents:
+            if match := PAID.search(text_) or NO_FREE_LISTING.search(text_) or REQUIRED_PAYMENT.search(text_):
+                required = {'quote': context_quote(match, text_), 'source': address}
+                break
+    offer = terms.get('price') or terms.get('upgrade')
+    joined = ' '.join(text_ for text_, _ in contents)
+    if offer and (amount := re.search(PRICE, offer['quote'], re.I)):
+        symbol = re.search(r'US\$|CA\$|A\$|[$₹€£]|USD|AED|QAR|SAR|INR|EUR|GBP', amount.group(), re.I).group().upper()
+        after = offer['quote'][amount.end():amount.end() + 40]
+        cycle = re.search(r'per (week|month|year|annum|quarter)|/ ?(mo|month|yr|year)|(monthly|annual|annually|yearly|one[- ]time|lifetime)', after, re.I)
+        price.update(cost=float(re.sub(r'[^\d.]', '', amount.group()).strip('.') or 0) or None, currency=CURRENCIES.get(symbol, symbol))
+        if cycle:
+            word = next(filter(None, cycle.groups())).lower()
+            price['billing'] = {'mo': 'Monthly', 'month': 'Monthly', 'monthly': 'Monthly', 'week': 'Weekly', 'quarter': 'Quarterly',
+                                'lifetime': 'One-time', 'one-time': 'One-time', 'one time': 'One-time'}.get(word, 'Yearly')
+    if free and required:
+        price.update(note='The publisher shows both free and required-payment terms.', quote=required['quote'], source=required['source'])
+    elif free:
+        limits = facts.statement(facts.FREE_LIMIT, joined)
+        limited = TIME_LIMITED.search(joined)
+        price.update(status=FREE_UPGRADES if offer or limited or UPGRADE.search(joined) else FREE_ONLY,
+                     quote=free.group(), source=source, limits=limits)
+    elif invitation := facts.INVITATION.search(joined):
+        price.update(status=PRICE_INVITATION, quote=invitation.group(), source=pages[0].url)
+    elif member := facts.MEMBERSHIP.search(joined):
+        price.update(status=PRICE_MEMBERSHIP, quote=context_quote(member, joined), source=pages[0].url)
+    elif required or terms.get('price'):
+        proof = required or terms['price']
+        price.update(status=PRICE_PAID, quote=proof['quote'], source=proof['source'])
+    else:
+        price.update(cost=None, currency='', billing='')
+    return price
+
+
+def context_quote(match, contents):
+    return facts.clean(contents[max(0, match.start() - 45):match.end() + 85], 220)
+
+
+def price_problem(price, brief):
+    """Compare the published price with the user's preference. Returns (outcome, reason) or None."""
+    status = price['status']
+    if brief.pricing == 'free' and status not in (FREE_ONLY, FREE_UPGRADES):
+        if status == PRICE_UNKNOWN:
+            return UNCONFIRMED, price['note'] or 'Submission page found, but the publisher does not state that a listing is free.'
+        return PAID_ONLY, f'{status}, and this search is for free listings: {price["quote"]}'
+    if brief.pricing == 'paid' and status not in (PRICE_PAID, FREE_UPGRADES, PRICE_MEMBERSHIP):
+        return (UNCONFIRMED, 'Submission page found, but no price is published.') if status == PRICE_UNKNOWN else (
+            INELIGIBLE, 'Free listing, and this search is for paid listings.')
+    return None
+
+
+def category_problem(brief, pages, signals):
+    """Apply the rules of the chosen research category."""
+    category = CATEGORIES[brief.category]
+    identity = ' '.join(f'{page.identity} {page.description}' for page in pages)
+    if facts.FORMATION.search(identity) and not facts.DIRECTORY.search(identity):
+        return 'This is a company registration or formation service, not a listing site.'
+    host = pages[0].host
+    government = bool(re.search(r'(?:^|\.)(?:gov|gouv|gob|nic)(?:\.|$)', host))
+    if (facts.PROCUREMENT.search(identity) or government) and not (category.procurement or facts.DIRECTORY.search(identity)):
+        return 'This is a government or procurement portal, not a business directory.'
+    if category.accepts and not category.accepts.search(identity):
+        return f'The site does not describe itself as {category.needs}.'
+    return ''
+
+
+def directory_type(pages, brief):
+    identity = ' '.join(page.identity for page in pages)
+    for label, pattern in (('Chamber of commerce', r'\bchambers?\b'), ('Association', r'\b(?:association|federation|council|guild|society)\b'),
+                           ('Procurement portal', facts.PROCUREMENT.pattern), ('Exporter and importer directory', r'\b(?:export|import)\w*'),
+                           ('Classifieds', r'\bclassifieds?\b'), ('Marketplace', r'\bmarketplace\b|\bsell(?:er|ing)\b'),
+                           ('Industrial directory', r'\b(?:manufactur\w+|industrial|factor(?:y|ies))\b'), ('B2B directory', r'\bb2b\b|\bsuppliers?\b|\bwholesale'),
+                           ('Yellow pages', r'yellow ?pages')):
+        if re.search(pattern, identity, re.I):
+            return label
+    return 'Industry directory' if facts.sector_focus(pages[-1], BROAD_DIRECTORY) else 'Business directory'
+
+
+def assess_business(url, regions, brief):
     if extract(url).domain in MAP_PROVIDERS:
         return result(url, INELIGIBLE, 'Search engines and map products are outside this search.')
+    parsed = urlsplit(url)
+    home_url = f'{parsed.scheme}://{parsed.netloc}/'
+    missing = None
     try:
-        page, final = fetch_listing(url)
+        page = Page(*fetch_listing(url))
     except RequestException as error:
-        return unavailable(url, error)
+        problem = unavailable(url, error)
+        if problem['outcome'] != GONE or url.rstrip('/') == home_url.rstrip('/'):
+            return problem
+        # The page moved, but the directory may still be there.
+        try:
+            page, missing = Page(*fetch_listing(home_url)), problem
+        except RequestException:
+            return problem
+    final = page.url
     if extract(final).domain in MAP_PROVIDERS:
         return result(final, INELIGIBLE, 'Search engines and map products are outside this search.')
-    routes = [route for route in dict.fromkeys(business_routes(page, final)) if route != final]
-    routes.sort(key=lambda route: not ACTION_PATH.search(urlsplit(route).path))
-    pricing_page = next((urljoin(final, link['href']) for link in page.find_all('a', href=True)
-                         if PRICING_LINK.fullmatch(link.get_text(' ', strip=True))
-                         and domain(urljoin(final, link['href'])) == domain(final)), None)
-    routes = routes[:2]
-    body = text(page)
-    problem = None
-    pricing_text = None
-    for candidate in [final, *routes]:
+    moved = f'{domain(url)} now leads to {domain(final)}.' if domain(url) != domain(final) else ''
+    pages = [page]
+    if urlsplit(final).path.strip('/') or urlsplit(final).query:
+        parsed = urlsplit(final)
         try:
-            target, actual = (page, final) if candidate == final else fetch_listing(candidate)
+            home = Page(*fetch_listing(f'{parsed.scheme}://{parsed.netloc}/'))
+            if domain(home.url) == domain(final):
+                pages.append(home)
+        except RequestException:
+            pass
+    home = pages[-1]
+    stopped, aged = facts.activity(pages)
+    if stopped:
+        return result(final, INELIGIBLE, stopped)
+    signals, examples = facts.directory_signals(pages, domain)
+    action, action_path = action_patterns(brief)
+    roundup = page.article or bool(facts.ABOUT_POSTING.search(page.headings) and INFO_PATH.search(page.path)) or bool(ROUNDUP_HEADING.search(page.headings))
+    if problem := category_problem(brief, pages, signals):
+        return result(final, INELIGIBLE, problem, resource=roundup)
+    fits, focus = facts.sector_match(facts.sector_focus(home, BROAD_DIRECTORY), brief)
+    if fits is False:
+        return result(final, INELIGIBLE, focus)
+
+    routes = find_routes(pages, action, action_path)
+    if not routes and len(signals) >= 2:
+        routes = sitemap_routes(final)
+    candidates = [final, *(route for route in routes if route.rstrip('/') != final.rstrip('/'))][:5]
+    problem, best, checked = None, None, []
+    for candidate in candidates:
+        try:
+            target = page if candidate == final else Page(*fetch_listing(candidate))
         except RequestException as error:
             problem = problem or unavailable(candidate, error)
             continue
-        path = urlsplit(actual).path
-        if domain(actual) != domain(final) or INFO_PATH.search(path):
+        if domain(target.url) != domain(final) or INFO_PATH.search(target.path) or target.article and target is page:
             continue
-        control = any(BUSINESS_ACTION.search(tag.get_text(' ', strip=True) or tag.get('value', ''))
-                      for tag in target.select('button, input[type="submit"]'))
-        route = ACTION_PATH.search(path)
-        direct_action = (route and control) or ((route or control) and has_listing_form(target))
-        account_required = candidate in routes and actual != final and has_account_form(target)
-        if not direct_action and not account_required:
-            if candidate in routes:
-                problem = problem or result(actual, UNCONFIRMED, 'The site links to a submission page, but its form could not be read.')
-            continue
-        details = body if candidate == final else text(target)
-        context = details + ' ' + body
-        pages = [(details, actual)] + ([(body, final)] if candidate != final else [])
+        checked.append(target)
+        kind = submission_kind(target, action, action_path, linked=candidate in routes, signals=signals)
+        if kind and (best is None or kind[0] > best[0]):
+            best = (*kind, target)
+        if best and best[0] >= 3:
+            break
+    if best is None:
+        contact = next((page for page in pages if CONTACT_ROUTE.search(page.text)), None)
+        if contact and len(signals) >= 2:
+            best = (1, 'Contact the publisher', False, contact)
+    if best is None:
+        if missing:
+            return missing
+        if roundup:
+            return result(final, NO_ROUTE, 'This is an article or list, not a site that takes submissions.', resource=True)
+        if signals and routes:
+            return problem or result(final, UNCONFIRMED, 'The directory links to a submission page, but its form could not be read.')
+        return problem or result(final, NO_ROUTE, 'No business submission page was found on this site.')
 
-        def claim():
-            for contents, source in pages:
-                if match := free_statement(contents, FREE_PROFILE, FREE_BUSINESS, FREE_PLACEMENT):
-                    return match, source
-            return None, ''
-        free, source = claim()
-        if not free and pricing_page and pricing_page not in (actual, final):
-            if pricing_text is None:
-                try:
-                    priced, priced_url = fetch_listing(pricing_page)
-                    pricing_text = (text(priced), priced_url) if domain(priced_url) == domain(final) else ()
-                except RequestException:
-                    pricing_text = ()
-            if pricing_text:
-                pages.append(pricing_text)
-                free, source = claim()
-        terms = pricing_terms(pages)
-        required = PAID.search(details) or NO_FREE_LISTING.search(context) or REQUIRED_PAYMENT.search(context)
-        if required or terms.get('required'):
-            proof = terms.get('required') or {'quote': required.group(), 'source': actual}
-            if free:
-                problem = result(actual, UNCONFIRMED, 'The publisher shows both free and required-payment terms.',
-                                 evidence=proof['source'])
-            else:
-                problem = result(actual, PAID_ONLY, 'Payment is required: ' + proof['quote'], pricing=PRICE_PAID,
-                                 evidence=proof['source'])
-            continue
-        if not free:
-            if price := terms.get('price'):
-                problem = result(actual, PAID_ONLY, 'Only a paid option is published: ' + price['quote'],
-                                 pricing=PRICE_PAID, evidence=price['source'])
-            else:
-                problem = result(actual, UNCONFIRMED, 'Submission page found, but the publisher does not state that a listing is free.')
-            continue
-        served = served_locations(regions, [(page, actual), (target, actual)], context)
-        price = upgrade_status(terms, context)
-        if not served:
-            problem = result(actual, UNCONFIRMED, 'Free submission page found, but it does not confirm the selected location.',
-                             pricing=price, evidence=source)
-            continue
-        fit = industry_fit(category, context, BROAD_DIRECTORY)
-        if not fit:
-            problem = result(actual, UNCONFIRMED, f'Free submission page found, but {category.lower()} businesses are not confirmed.',
-                             pricing=price, evidence=source)
-            continue
-        status = ('Free listing requires a publisher account' if account_required and not direct_action
-                  else 'Business submission route found; publisher eligibility applies')
-        row = verified_row(actual, category, next(iter(served)), BUSINESS_LISTING, served, free.group(), source,
-                           status, price, fit, account_required and not direct_action)
-        return result(actual, VERIFIED, 'Free submission found', row=row, pricing=price, evidence=source)
-    return problem or result(final, NO_ROUTE, 'No business submission page was found on this site.')
+    strength, route, account, target = best
+    pages = list(dict.fromkeys([target, *pages]))
+    extra = []
+    pricing_url = next((address for item in pages for address, tag in item.links()
+                        if PRICING_LINK.fullmatch(tag.get_text(' ', strip=True)) and domain(address) == domain(final)), '')
+    price = listing_price(pages)
+    if pricing_url and pricing_url not in [item.url for item in pages] and price['status'] not in (FREE_ONLY,):
+        try:
+            priced = Page(*fetch_listing(pricing_url))
+            if domain(priced.url) == domain(final):
+                extra.append((priced.text, priced.url))
+                price = listing_price(pages, extra)
+        except RequestException:
+            pass
+    # Without other signs of a directory, the publisher must at least offer a listing in its own words.
+    if len(signals) < 2 and not (signals and strength >= 2) and price['status'] not in (FREE_ONLY, FREE_UPGRADES):
+        return result(target.url, UNCLEAR, 'A registration page was found, but the site does not show that it publishes business listings.')
+    if unsuited := price_problem(price, brief):
+        return result(target.url, *unsuited, pricing=price['status'], evidence=price['source'] or target.url)
+    context = ' '.join(item.text for item in pages)
+    served = served_locations(regions, [(item.soup, item.url) for item in pages], context)
+    evidence = price['source'] or target.url
+    if not served:
+        only = single_country(home.soup, home.url)
+        chosen = {country_of(region) for region in regions}
+        if only and only not in chosen and 'Global' not in chosen:
+            return result(target.url, INELIGIBLE, f'This directory covers {only}, not the selected location.', pricing=price['status'], evidence=evidence)
+        return result(target.url, UNCONFIRMED, f'Submission page found, but the directory covers {only} rather than businesses worldwide.' if only
+                      else 'Submission page found, but it does not confirm the selected location.', pricing=price['status'], evidence=evidence)
+    if fits is None:
+        return result(target.url, UNCONFIRMED, focus, pricing=price['status'], evidence=evidence)
+    fit = focus or industry_fit(brief.industries, context, BROAD_DIRECTORY)
+    if not fit:
+        return result(target.url, UNCONFIRMED, f'Submission page found, but {brief.industry.lower()} businesses are not confirmed.',
+                      pricing=price['status'], evidence=evidence)
+    if aged:
+        return result(target.url, UNCONFIRMED, aged, pricing=price['status'], evidence=evidence)
+    account = account or bool(facts.MEMBERSHIP.search(target.text)) and brief.category in ('associations', 'chambers')
+    status = {'Direct submission page': 'Business submission route found; publisher eligibility applies',
+              'Publisher account needed': 'Listing requires a publisher account'}.get(route, f'{route}; publisher eligibility applies')
+    row = verified_row(target.url, brief.industry, next(iter(served)), BUSINESS_LISTING, served, price, status, fit, route)
+    login = next((address for item in pages for address, tag in item.links() if LOGIN_PATH.search(urlsplit(address).path)
+                  or re.search(r'/(?:sign-?up|register)', address, re.I)), '')
+    row.update({
+        'Directory name': directory_name(home), 'Homepage': home.url if len(pages) > 1 or not urlsplit(home.url).path.strip('/') else f'https://{home.host}/',
+        'Directory type': directory_type([target, home], brief), 'Registration URL': login if domain(login) == domain(final) else '',
+        'Pricing URL': pricing_url, 'Example listing': next(iter(examples), ''),
+        'Website link supported': form_details(target.soup),
+        'Requirements': facts.statement(facts.ELIGIBILITY, target.text), 'Instructions': facts.statement(facts.APPROVAL, target.text),
+        'Contact': next(iter(dict.fromkeys(facts.CONTACT.findall(' '.join(item.text for item in pages)))), ''),
+        'Evidence': [text for text in (*signals.values(), price['quote'] and f'Price wording: "{facts.clean(price["quote"], 200)}"',
+                                       f'Submission page title: "{target.title or target.h1}"' if target.title or target.h1 else '', moved) if text],
+        'Directory signals': len(signals), 'Route strength': strength,
+    })
+    return result(target.url, VERIFIED, 'Submission page confirmed', row=row, pricing=price['status'], evidence=row['Evidence URL'])
+
+
+ROUNDUP_HEADING = re.compile(r'\b(?:\d{2,}\+?|top|best|list of|high[- ](?:da|authority))\b.{0,70}\b(?:sites|directories|websites|platforms|citations|sources|marketplaces|associations)\b', re.I)
+
+
+def directory_name(home):
+    if home.site_name:
+        return home.site_name
+    parts = [part.strip() for part in re.split(r'\s[|–—:-]\s', home.title) if part.strip()]
+    label = extract(home.url).domain
+    return next((part for part in parts if label.replace('-', '')[:6] in re.sub(r'\W', '', part.casefold())), parts[0] if parts and len(parts[0]) <= 60 else label)[:80]
+
+
+def submission_kind(target, action, action_path, *, linked, signals):
+    """Judge how a page takes submissions. Returns (strength, route, account needed) or None."""
+    soup = target.soup
+    route = action_path.search(target.path)
+    control = any(action.search(tag.get_text(' ', strip=True) or tag.get('value', ''))
+                  for tag in soup.select('button, input[type="submit"], a[role="button"]'))
+    if (route or control) and has_listing_form(soup):
+        return 3, 'Direct submission page', False
+    if any(OUTSIDE_FORM.match(tag.get('href') or tag.get('src') or '') for tag in soup.select('a[href], iframe[src]')) and action.search(target.headings):
+        return 3, 'Linked submission form', False
+    if route and control:
+        return 3, 'Direct submission page', False
+    if linked and has_account_form(soup):
+        return 2, 'Publisher account needed', True
+    titled = action.search(target.headings)
+    if titled and (linked or route) and len(signals) >= 2:
+        return 2, 'Submission page, form opens in the browser' if target.scripted or not soup.find('form') else 'Direct submission page', False
+    return None
 
 
 # Each type has its own submission vocabulary and minimum form requirements.
@@ -613,29 +878,39 @@ def documented_route(page, url):
 BROAD_CONTENT = re.compile(r'\b(?:any (?:subject|topic|industry)|all (?:subjects|topics|industries))\b', re.I)
 
 
-def assess_content(url, regions, category, kind):
+def assess_content(url, regions, brief):
+    kind = brief.submission_type
     objects = SUBMISSION_OBJECTS[kind]
     action = rf'{ACTION_WORDS} {TARGET_PREFIX}(?:{objects})'
     action_pattern = re.compile(rf'\b(?:{action})\b', re.I)
     free_pattern = re.compile(FREE_CONTENT.format(
         object=objects, action=action, uploads='|hosting|uploads?' if kind in UPLOAD_FORMATS else ''), re.I)
     try:
-        page, final = fetch_listing(url)
+        first = Page(*fetch_listing(url))
     except RequestException as error:
         return unavailable(url, error)
+    page, final = first.soup, first.url
+    stopped, aged = facts.activity([first])
+    if stopped:
+        return result(final, INELIGIBLE, stopped)
     editorial = kind in EDITORIAL_TYPES
+    first_problem = facts.editorial_problem(first) if editorial and kind == 'Guest Posting' else ''
     links = re.compile(f'{action_pattern.pattern}|{GUIDELINES.pattern}', re.I) if editorial else action_pattern
     routes = list(dict.fromkeys(submission_routes(page, final, links)))[:2]
-    found = {final: documented_route(page, final)} if editorial else {}
-    body = text(page)
+    found = {final: documented_route(page, final)} if editorial and not first_problem else {}
+    body = first.text
     problem = None
     for candidate in (final, *routes):
         try:
-            target, actual = (page, final) if candidate == final else fetch_listing(candidate)
+            read = first if candidate == final else Page(*fetch_listing(candidate))
         except RequestException as error:
             problem = problem or unavailable(candidate, error)
             continue
+        target, actual = read.soup, read.url
         if domain(actual) != domain(final):
+            continue
+        if kind == 'Guest Posting' and (unsuited := first_problem if read is first else facts.editorial_problem(read)):
+            problem = problem or result(actual, INELIGIBLE, unsuited, resource=read is first)
             continue
         path = re.sub(r'[/_-]+', ' ', urlsplit(actual).path)
         if editorial and candidate != final:
@@ -645,52 +920,90 @@ def assess_content(url, regions, category, kind):
             if candidate in routes and has_account_form(target):
                 problem = problem or result(actual, UNCONFIRMED, 'The submission form is behind a sign-in page.')
             continue
-        details = body if candidate == final else text(target)
+        details = read.text
         context = details + ' ' + body
-        terms = pricing_terms([(details, actual), (body, final)])
-        required = next(filter(None, (pattern.search(context) for pattern in (PAID, NO_FREE_LISTING, REQUIRED_PAYMENT))), None)
-        if required or terms.get('required'):
-            proof = terms.get('required') or {'quote': required.group(), 'source': actual}
-            problem = result(actual, PAID_ONLY, 'Payment is required: ' + proof['quote'], pricing=PRICE_PAID,
-                             evidence=proof['source'])
+        price = content_price([(details, actual), (body, final)], free_pattern)
+        if unsuited := price_problem(price, brief):
+            problem = result(actual, *unsuited, pricing=price['status'], evidence=price['source'] or actual)
             continue
-        free, source = free_statement(details, free_pattern), actual
-        if not free:
-            free, source = free_statement(body, free_pattern), final
-        if not free:
-            problem = result(actual, UNCONFIRMED, 'Submission form found, but the publisher does not state that it is free.' if form else
-                             f'Submission guidelines found ({found[actual].lower()}), but the publisher does not state that it is free.')
-            continue
-        price = upgrade_status(terms, context)
+        source = price['source'] or actual
         served = {}
         for region in regions:
-            if region in CITY_REGIONS or (kind in LOCAL_SUBMISSION_TYPES and region != 'Global'):
+            if is_local(region) or (kind in LOCAL_SUBMISSION_TYPES and region != 'Global'):
                 served.update(served_locations([region], [(page, final), (target, actual)], context))
             else:
                 served[region] = 'Open to contributors worldwide' if region == 'Global' else f'No location limit found for {region}'
         if not served:
-            problem = result(actual, UNCONFIRMED, 'Free submission form found, but it does not confirm the selected location.',
-                             pricing=price, evidence=source)
+            problem = result(actual, UNCONFIRMED, 'Submission form found, but it does not confirm the selected location.',
+                             pricing=price['status'], evidence=source)
             continue
-        fit = industry_fit(category, context, BROAD_CONTENT)
+        fit = content_fit(brief, context)
         if not fit:
-            problem = result(actual, UNCONFIRMED, f'Free submission form found, but {category.lower()} content is not confirmed.',
-                             pricing=price, evidence=source)
+            problem = result(actual, UNCONFIRMED, f'Submission form found, but {brief.industry.lower()} content is not confirmed.',
+                             pricing=price['status'], evidence=source)
             continue
-        row = verified_row(actual, category, next(iter(served)), kind, served, free.group(), source,
+        if aged:
+            return result(actual, UNCONFIRMED, aged, pricing=price['status'], evidence=source)
+        row = verified_row(actual, brief.industry, next(iter(served)), kind, served, price,
                            'Submission form found; publisher eligibility applies' if form
-                           else 'Submission guidelines found; editorial review applies', price, fit, False)
-        if not form:
-            row['Submission route'] = found[actual]
-        return result(actual, VERIFIED, 'Free submission found', row=row, pricing=price, evidence=source)
+                           else 'Submission guidelines found; editorial review applies', fit,
+                           'Direct submission page' if form else found[actual])
+        row.update({
+            'Directory name': directory_name(first), 'Homepage': f'https://{read.host}/', 'Directory type': kind,
+            'Website link supported': form_details(target) if form else 'Not stated',
+            'Requirements': facts.statement(facts.ELIGIBILITY, details), 'Instructions': facts.statement(facts.APPROVAL, details),
+            'Contact': next(iter(facts.CONTACT.findall(details)), ''),
+            'Evidence': [text for text in (f'Page title: "{read.title or read.h1}"' if read.title or read.h1 else '',
+                                           facts.statement(facts.INVITES, details) and f'Invitation: "{facts.statement(facts.INVITES, details)}"',
+                                           price['quote'] and f'Price wording: "{facts.clean(price["quote"], 200)}"') if text],
+            'Directory signals': 2 + bool(form), 'Route strength': 3 if form else 2,
+        })
+        return result(actual, VERIFIED, 'Submission page confirmed', row=row, pricing=price['status'], evidence=source)
     return problem or result(final, NO_ROUTE, f'No form for {kind.lower()} was found on this site.')
 
 
-def assess(url, regions, category, kind):
-    """Check one publisher page and explain the outcome."""
-    if kind == BUSINESS_LISTING:
-        return assess_business(url, regions, category)
-    return assess_content(url, regions, category, kind)
+def content_fit(brief, context):
+    """Topics matter more than industries for content: look for the user's own terms first."""
+    named = [value for value in brief.specific() if re.search(r'(?<!\w)' + re.escape(value) + r'(?!\w)', context, re.I)]
+    return f'Covers {named[0]}' if named else industry_fit(brief.industries, context, BROAD_CONTENT)
+
+
+def content_price(contents, free_pattern):
+    price = {'status': PRICE_UNKNOWN, 'cost': None, 'currency': '', 'billing': '', 'limits': '', 'quote': '', 'source': '', 'note': ''}
+    terms = pricing_terms(contents)
+    joined = ' '.join(text_ for text_, _ in contents)
+    for text_, source in contents:
+        match = next(filter(None, (pattern.search(text_) for pattern in (PAID, NO_FREE_LISTING, REQUIRED_PAYMENT))), None) or asserted(PAID_CONTENT, text_)
+        if match or terms.get('required'):
+            proof = terms.get('required') or {'quote': context_quote(match, text_), 'source': source}
+            return price | {'status': PRICE_PAID, 'quote': proof['quote'], 'source': proof['source']}
+    for text_, source in contents:
+        if free := free_statement(text_, free_pattern):
+            upgraded = terms.get('upgrade') or UPGRADE.search(joined)
+            return price | {'status': FREE_UPGRADES if upgraded else FREE_ONLY, 'quote': free.group(), 'source': source}
+    return price
+
+
+PAID_CONTENT = re.compile(
+    r'\b(?:(?:went|is now|are now) paid|(?:sponsored|paid) (?:posts?|content|articles?) (?:only|(?:start|cost|fee|price|rate)s?)|(?:editing|publishing|publication|placement|admin(?:istration)?|review) (?:fee|charge)s? (?:of|is|applies|apply)'
+    r'|(?:charge|costs?) (?:a |an )?(?:small |nominal |one[- ]time )?(?:fee|\$\s?\d+))\b', re.I)
+
+
+def asserted(pattern, contents):
+    """Find a statement the publisher does not deny, such as "we do not charge a fee"."""
+    return next((match for match in pattern.finditer(contents) if not re.search(
+        r"\b(?:no|not|never|don.t|doesn.t|without)\b[^.!?]{0,20}$", contents[max(0, match.start() - 34):match.start()], re.I)), None)
+
+
+def as_brief(regions, category, kind):
+    return Brief(regions=list(regions), submission_type=kind, industries=[category or GENERAL], pricing='free')
+
+
+def assess(url, regions, brief, kind=None):
+    """Check one publisher and explain the outcome. `brief` may be an industry name for a free-listing check."""
+    if not isinstance(brief, Brief):
+        brief = as_brief(regions, brief, kind)
+    return (assess_business if brief.submission_type == BUSINESS_LISTING else assess_content)(url, regions, brief)
 
 
 def verify(item):

@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 import os
 import re
 from secrets import compare_digest
@@ -14,17 +15,31 @@ from flask import Flask, Response, g, request, jsonify, send_file, stream_with_c
 from requests import RequestException
 from authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from database import connect as database_connect
-from discovery import DiscoveryRun, RunStore
-from engine import (BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGIONS, SUBMISSION_TYPES, UAE,
-                    domain, fetch, reviewed_rows, text)
+import knowledge
+import storage
+import usage
+from brief import GENERAL, PRICES, TERMS, Brief, phrases
+from business_profile import analyze
+from categories import CATEGORIES, COMPETITORS, BACKLINKS
+from discovery import DiscoveryRun
+from engine import (BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGIONS, LIVE, PRICE_INVITATION, PRICE_MEMBERSHIP, PRICE_PAID,
+                    SUBMISSION_TYPES, UAE, domain, fetch, reviewed_rows, text)
+from exports import VIEWS, complete_report, csv_file, select, view_file
+from jobs import UNWATCHED_SECONDS, Job, JobStore
+from search_provider import OK, BraveSearch, brave_key
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from pricing import MAX_LINKS, MAX_PAGE_LINKS, antops_free_options, check_price, discover_links
 from existing_import import MAX_IMPORT_BYTES, import_hosts, import_links
-from settings import TARGETS, load_env_file
+from settings import (CUSTOM_RANGES, LEGACY_TARGETS, MODES, Limits, load_env_file, positive, price_per_request, research_limits,
+                      server_caps)
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from threading import BoundedSemaphore
 load_env_file()
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
+for noisy in ('ddgs', 'primp', 'httpx', 'urllib3'):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
 app=Flask(__name__)
 HOSTED = os.getenv('LISTINGFINDER_HOSTED') == '1' or os.getenv('RENDER') == 'true'
 PUBLIC = HOSTED and os.getenv('LISTINGFINDER_PUBLIC') == '1'
@@ -36,9 +51,7 @@ app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 public_network_slots = BoundedSemaphore(2)
 # Searches run for minutes, so they have their own slots and leave the link checker available.
 public_search_slots = BoundedSemaphore(2)
-public_search_pool = ThreadPoolExecutor(max_workers=8)
 public_page_pool = ThreadPoolExecutor(max_workers=16)
-runs = RunStore()
 EXPORT_HISTORY = BASE / 'report_history.sqlite3'
 COUNTRIES = json.loads((BASE / 'locations.json').read_text(encoding='utf-8'))
 US_STATES = json.loads((BASE / 'us_states.json').read_text(encoding='utf-8'))
@@ -58,6 +71,9 @@ def listing_key(url):
                        parsed.path.rstrip('/') or '/', urlencode(sorted(query)), ''))
 
 
+jobs = JobStore(listing_key)
+
+
 @contextmanager
 def listing_history():
     with database_connect(EXPORT_HISTORY, lock=724052) as db:
@@ -66,7 +82,7 @@ def listing_history():
 
 
 def download_status(rows):
-    if BROWSER_HISTORY:
+    if BROWSER_HISTORY or not rows:
         return [False] * len(rows)
     with listing_history() as db:
         return [
@@ -92,25 +108,22 @@ def earlier_discoveries(site, industry, regions):
         return saved_discoveries(db, site, industry, regions)
 
 
-def remember_discovery(site, industry, regions, found, excluded, listed=()):
-    with listing_history() as db:
-        saved = saved_discoveries(db, site, industry, regions)
-        db.executemany('''INSERT INTO discovered_listings VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (site, industry, region, url) DO UPDATE SET listing=excluded.listing''', (
-            (site, industry, row['Search region'], url, json.dumps(row))
-            for url, row in found.items()
-        ))
-    for url, row in saved:
-        if url not in found and row['Website'] not in excluded and row['Website'] not in listed:
-            found[url] = dict(row, previously_found=True, Verification='Found in an earlier search')
-
-
 @app.get('/')
 def home(): return send_file(BASE/'index.html')
 
 @app.get('/browser-history.js')
 def browser_history_script():
     return send_file(BASE / 'browser_history.js')
+
+
+@app.get('/research.js')
+def research_script():
+    return send_file(BASE / 'research.js')
+
+
+@app.get('/research.css')
+def research_styles():
+    return send_file(BASE / 'research.css')
 
 
 @app.before_request
@@ -127,9 +140,9 @@ def require_password():
 
 @app.before_request
 def reserve_public_network_slot():
-    if PUBLIC and request.endpoint in ('search', 'backlink_type', 'check_pricing', 'pricing_page_links',
+    if PUBLIC and request.endpoint in ('analyze_site', 'backlink_type', 'check_pricing', 'pricing_page_links',
                                        'existing_site_import'):
-        slots = public_search_slots if request.endpoint == 'search' else public_network_slots
+        slots = public_network_slots
         if not slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
         g.public_network_slot = slots
@@ -160,7 +173,7 @@ def us_states():
 
 @app.get('/cities')
 def cities():
-    return jsonify({'USA': CITIES['USA'], 'UAE': list(CITIES[UAE])})
+    return jsonify({'USA': CITIES['USA'], 'UAE': list(CITIES[UAE]), 'India': TERMS['states']['India']})
 
 
 @app.get('/submission-types')
@@ -231,73 +244,156 @@ def known_links(value, regions):
     return links
 
 
-def discovery_events(run):
-    """Run or continue a search. The caller holds run.lock."""
-    try:
-        for update in run.execute(public_search_pool, public_page_pool):
-            if 'rows' in update:
-                update['rows'] = preview_rows(attach(update['rows'], include_saved=not PUBLIC))
-            yield update
-        yield completed_search(run)
-    finally:
-        run.lock.release()
+def known_place(region):
+    """Accept "City, Country" or "City, State, Country" for countries without a built-in city list."""
+    parts = region.split(', ') if isinstance(region, str) and len(region) <= 120 else []
+    return (2 <= len(parts) <= 3 and parts[-1] in COUNTRIES
+            and all(re.fullmatch(r"[^\W\d_][\w .'’-]{1,59}", part) for part in parts[:-1]))
 
 
 def completed_search(run):
+    """Build the final result, and remember what this run learned about each directory."""
     details = run.context
-    rows = {listing_key(row['Submission URL']): row for row in run.rows()}
-    live = {key: row for key, row in rows.items() if row['Verification'] == 'Live check'
-            and not row['Status'].startswith('Publisher review')}
-    reviewed = len(rows) - len(live)
-    if not BROWSER_HISTORY:
-        listed = {row['Website'] for row in rows.values()} if run.business else set()
-        earlier = dict(live)
-        remember_discovery(details['site'], details['history'], run.accepted_regions, earlier, run.excluded, listed)
-        for key, row in earlier.items():
-            rows.setdefault(key, row)
     if PUBLIC:
-        results, authority_notice = attach(list(rows.values()), include_saved=False), ''
+        results, authority_notice = attach(run.rows(), include_saved=False), ''
     else:
-        results, authority_notice = fill(list(rows.values()), live=bool(moz_settings()[0]))
-    checked_pages = list(run.checked.values())
+        results, authority_notice = fill(run.rows(), live=bool(moz_settings()[0]))
+    live = [row for row in results if row['Verification'] == LIVE]
+    checks = [(row['Website'], row['Verification'], row.get('Reason') or '') for row in (*live, *run.others.values())]
+    try:
+        knowledge.remember(live, run.brief.submission_type, checks)
+    except Exception as error:  # The results still matter when the local database cannot be written.
+        logging.getLogger('listingfinder').warning('event=knowledge-failed kind=%s', type(error).__name__)
+    checked_pages = list(run.checked.values())[-3000:]
     return dict(
-        run.progress('complete'), category=run.industry, rows=preview_rows(results), paid_rows=details['paid_rows'],
-        pending_rows=run.pending_rows(), checked=len(checked_pages), checked_pages=checked_pages,
+        run.progress('complete'), category=', '.join(run.brief.industries), rows=preview_rows(results), paid_rows=details.get('paid_rows', []),
+        pending_rows=run.pending_rows(), rejected_rows=run.rejected_rows()[:2000], checked=len(checked_pages), checked_pages=checked_pages,
         unchecked=sum(page['Outcome'] == 'Check timed out' for page in checked_pages), deferred=len(run.queue),
         duplicates=len(run.duplicates), failed_queries=run.failed_searches, total_queries=run.searches,
-        reviewed=reviewed, web_candidates=run.web_candidates, live_matches=len(live),
-        roundup_publishers=len(run.roundup_publishers), notice=' '.join(filter(None, (details['notice'], run.notices()))),
-        authority_notice=authority_notice, browser_history=BROWSER_HISTORY,
-        stop_reason=run.stop_reason, message=run.message(), can_continue=run.can_continue(), elapsed=run.elapsed,
-        providers={name: dict(statuses) for name, statuses in run.provider_status.items()})
+        web_candidates=run.web_candidates, live_matches=len(live), roundup_publishers=len(run.roundup_publishers),
+        notice=' '.join(filter(None, (details.get('notice'), run.notices()))), authority_notice=authority_notice,
+        browser_history=BROWSER_HISTORY, message=run.message(), can_continue=run.can_continue(),
+        providers={name: dict(statuses) for name, statuses in run.provider_status.items()},
+        statistics=run.statistics(), queries=[dict(stats, query=query) for query, stats in run.query_stats.items()],
+        presence=run.presence, mentions=list(run.mentions.values()), brief=run.brief.as_dict(), limits=run.limits.as_dict(),
+        research_category=run.category.label, site=details.get('site', ''))
 
 
-def respond_with_run(run, wants_stream):
-    if not run.lock.acquire(blocking=False):
+def start_job(job):
+    """Start or continue a job. Returns an error response when it cannot run."""
+    release = None
+    if PUBLIC:
+        if not public_search_slots.acquire(blocking=False):
+            return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
+        release = public_search_slots.release
+    if not job.start(completed_search, release=release, unwatched=UNWATCHED_SECONDS if PUBLIC else 0):
+        if release:
+            release()
         return jsonify(error='This search is still running.'), 409
-    events = discovery_events(run)
+    return None
+
+
+def with_scores(update):
+    if update.get('rows') and update['stage'] != 'complete':
+        update = dict(update, rows=preview_rows(attach(update['rows'], include_saved=not PUBLIC)))
+    return update
+
+
+def stream_job(job):
+    if not job.active and job.final is None:
+        job.final = completed_search(job.run)
+
+    def lines():
+        events = job.events()
+        try:
+            for event in events:
+                yield json.dumps(with_scores(event), separators=(',', ':')) + '\n'
+        finally:
+            events.close()
+    return Response(stream_with_context(lines()), mimetype='application/x-ndjson',
+                    headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
+
+def respond_with_job(job, wants_stream):
+    if problem := start_job(job):
+        return problem
     if wants_stream:
-        # Start the generator now so its cleanup always runs, even if the browser leaves at once.
-        first = next(events)
-
-        def stream():
-            try:
-                yield from stream_discovery([first])
-                yield from stream_discovery(events)
-            finally:
-                events.close()
-        response = Response(stream_with_context(stream()), mimetype='application/x-ndjson',
-                            headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
-        response.call_on_close(events.close)
-        return response
-    for event in events:
-        if event.pop('stage') == 'complete':
-            return jsonify(event)
+        return stream_job(job)
+    result = job.result()
+    if result is None:
+        return jsonify(error=job.failed), 500
+    return jsonify({key: value for key, value in result.items() if key != 'stage'})
 
 
-def stream_discovery(events):
-    for event in events:
-        yield json.dumps(event, separators=(',', ':')) + '\n'
+def requested_limits(data):
+    """Read the research mode, or the earlier 50 and 100 targets."""
+    mode = data.get('mode')
+    if mode is None:
+        target = data.get('target', 50)
+        if isinstance(target, bool) or target not in LEGACY_TARGETS:
+            raise ValueError('Choose a target of 50 or 100 listings.')
+        mode = LEGACY_TARGETS[target]
+    limits = research_limits(mode, data.get('custom'))
+    if PUBLIC:
+        # Visitors share the owner's key, so one visitor cannot spend a large budget.
+        cap = positive('LISTINGFINDER_PUBLIC_RUN_REQUESTS', 100, 1000)
+        limits = Limits(limits.target, min(limits.requests, cap), min(limits.pages, 1200), min(limits.seconds, 1200),
+                        limits.depth, min(limits.workers, 12), limits.cost)
+    return limits
+
+
+def requested_regions(data):
+    regions = data.get('regions')
+    if not isinstance(regions, list) or not regions or len(regions) > 40 or any(
+        not isinstance(region, str) or region not in LOCATIONS and not known_place(region) for region in regions
+    ):
+        raise ValueError('Select at least one valid location.')
+    regions = list(dict.fromkeys(regions))
+    broader = {region.split(', ', 1)[1] for region in regions if ', ' in region}
+    broader |= {region.rsplit(', ', 1)[1] for region in regions if ', ' in region}
+    regions = [region for region in regions if region not in broader]
+    if PUBLIC and len(regions) > 6:
+        raise ValueError('Choose up to six locations per search.')
+    return regions
+
+
+def requested_competitors(value):
+    """Read competitor names and websites, one per line."""
+    found = []
+    lines = value.splitlines() if isinstance(value, str) else value if isinstance(value, list) else []
+    for line in lines[:10]:
+        if not isinstance(line, str) or not line.strip():
+            continue
+        address = re.search(r'(?:https?://)?((?:[\w-]+\.)+[a-z]{2,})\S*', line, re.I)
+        site = domain(address.group(1)).lower() if address else ''
+        name = ' '.join(phrases([line.replace(address.group(), ' ') if address else line], 1)).strip(' ,|–—-')
+        if name or site:
+            found.append({'name': name or site.split('.')[0].replace('-', ' ').title(), 'domain': site})
+    return found
+
+
+def detect_industry(url, site, preview_only):
+    """Guess an industry from the homepage. Returns (industry, final URL, page text, notice)."""
+    body, final, notice = '', url, ''
+    if site == 'grammarworkout.com':
+        body = 'education language learning grammar'
+    elif site == 'fashionrerun.com':
+        # The public site describes its retail stores but can block automated homepage requests.
+        body = 'retail clothing shop store products'
+    elif not preview_only:
+        try:
+            if PUBLIC:
+                pages, _ = public_results(public_page_pool, fetch, [url], timeout=6)
+                if not pages:
+                    raise RequestException('Homepage took too long.')
+                page, final = pages[0]
+            else:
+                page, final = fetch(url)
+            body = text(page).lower()
+        except RequestException:
+            notice = 'Homepage unavailable. Searching General Business. Select an industry for more relevant results.'
+    scores = {key: sum(body.count(word) for word in words) for key, words in CATS.items()}
+    return (max(scores, key=scores.get) if any(scores.values()) else GENERAL), final, body, notice
 
 
 @app.post('/search-preview', endpoint='search_preview')
@@ -305,95 +401,222 @@ def stream_discovery(events):
 def search():
     try:
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or not isinstance(data.get('url'), str):
-            raise ValueError('Enter a website URL.')
-        wants_stream = request.endpoint != 'search_preview' and request.args.get('stream') == '1'
-        target = data.get('target', TARGETS[0])
-        if isinstance(target, bool) or target not in TARGETS:
-            raise ValueError('Choose a target of 50 or 100 listings.')
-        if data.get('continue_run') and request.endpoint != 'search_preview':
-            run = runs.get(data['continue_run'])
-            if run is None:
+        if not isinstance(data, dict):
+            raise ValueError('Enter a website URL, or an industry and location.')
+        preview_only = request.endpoint == 'search_preview'
+        wants_stream = not preview_only and request.args.get('stream') == '1'
+        if data.get('continue_run') and not preview_only:
+            job = jobs.get(data['continue_run'])
+            if job is None:
                 return jsonify(error='This search has expired. Start it again to look for more.', expired=True), 410
-            if run.lock.locked():
+            if job.active:
                 return jsonify(error='This search is still running.'), 409
-            run.exclude(website_domains(data.get('existing_sites', [])))
-            run.extend()
-            return respond_with_run(run, wants_stream)
-        website = data['url'].strip()
-        url = website if '://' in website else 'https://' + website
-        parsed = urlsplit(url)
-        if parsed.scheme not in ('http', 'https') or not parsed.hostname or '.' not in parsed.hostname:
+            if 'mode' in data or 'target' in data:
+                job.run.limits = requested_limits(data)
+                job.run.step = job.run.limits.target
+            else:
+                job.run.limits = server_caps(job.run.limits)
+            job.run.exclude(website_domains(data.get('existing_sites', [])))
+            job.run.extend()
+            return respond_with_job(job, wants_stream)
+        limits = requested_limits(data)
+        website = data.get('url', '')
+        if not isinstance(website, str):
             raise ValueError('Enter a valid website URL.')
-        regions = data.get('regions')
-        if not isinstance(regions, list) or not regions or any(
-            not isinstance(region, str) or region not in LOCATIONS for region in regions
-        ):
-            raise ValueError('Select at least one valid location.')
-        regions = list(dict.fromkeys(regions))
-        broader = {region.split(', ', 1)[1] for region in regions if region in CITY_REGIONS}
-        if any(region.endswith(', USA') for region in regions):
-            broader.add('USA')
-        regions = [region for region in regions if region not in broader]
-        if PUBLIC and len(regions) > 6:
-            raise ValueError('Choose up to six locations per search.')
-        industry = data.get('industry', 'Auto')
-        if industry not in (*CATS, 'Auto', 'General Business'):
+        website, url = website.strip(), ''
+        if website:
+            url = website if '://' in website else 'https://' + website
+            parsed = urlsplit(url)
+            if parsed.scheme not in ('http', 'https') or not parsed.hostname or '.' not in parsed.hostname:
+                raise ValueError('Enter a valid website URL.')
+        regions = requested_regions(data)
+        industries = data.get('industries') or [data.get('industry', 'Auto')]
+        if not isinstance(industries, list) or any(name not in (*CATS, 'Auto', GENERAL) for name in industries):
             raise ValueError('Select a valid industry.')
-        selected_industry = industry
+        selected_industry = industries[0]
         submission_type = data.get('submission_type', '')
         if not isinstance(submission_type, str) or (submission_type and submission_type not in SUBMISSION_TYPES):
             raise ValueError('Select a valid submission type.')
+        category = data.get('research_category') or ('guest' if submission_type == 'Guest Posting' else 'general')
+        if category not in CATEGORIES:
+            raise ValueError('Select a valid research category.')
+        if data.get('research_category') and category != 'general':
+            submission_type = CATEGORIES[category].submission_type
         submission_type = submission_type or BUSINESS_LISTING
-        site = host_key(url)
-        preview_only = request.endpoint == 'search_preview'
+        pricing = data.get('pricing', 'any')
+        if pricing not in PRICES:
+            raise ValueError('Choose free, paid or any pricing.')
+        competitors = requested_competitors(data.get('competitors'))
+        if category in (COMPETITORS, BACKLINKS) and not competitors:
+            raise ValueError('Add at least one competitor name or website for this research.')
+        sub_industry = ' '.join(phrases([data.get('sub_industry') or ''], 1))
+        products, keywords = phrases(data.get('products')), phrases(data.get('keywords'))
+        if not website and selected_industry == 'Auto' and not (sub_industry or products or keywords or competitors):
+            raise ValueError('Enter a website URL, or choose an industry or keywords.')
+        site = host_key(url) if url else ''
         body, final, notice = '', url, ''
-        if industry == 'Auto':
-            if site == 'grammarworkout.com':
-                body = 'education language learning grammar'
-            elif site == 'fashionrerun.com':
-                # The public site describes its retail stores but can block automated homepage requests.
-                body = 'retail clothing shop store products'
-            elif not preview_only:
-                try:
-                    if PUBLIC:
-                        pages, _ = public_results(public_page_pool, fetch, [url], timeout=4)
-                        if not pages:
-                            raise RequestException('Homepage took too long.')
-                        page, final = pages[0]
-                    else:
-                        page, final = fetch(url)
-                    body = text(page).lower()
-                except RequestException:
-                    notice = 'Homepage unavailable. Searching General Business. Select an industry for more relevant results.'
-            scores = {key: sum(body.count(word) for word in words) for key, words in CATS.items()}
-            industry = max(scores, key=scores.get) if any(scores.values()) else 'General Business'
-
-        excluded = {domain(url), domain(final)}
+        if 'Auto' in industries:
+            detected = GENERAL
+            if url:
+                detected, final, body, notice = detect_industry(url, site, preview_only)
+            industries = [detected if name == 'Auto' else name for name in industries]
+        assumed = CATEGORIES[category].industry
+        if assumed and industries == [GENERAL]:
+            industries = [assumed]
+        industries = [name for name in dict.fromkeys(industries) if name != GENERAL or len(set(industries)) == 1]
+        excluded = {domain(address) for address in (url, final) if address}
         excluded.update(domain(link) for link in re.findall(r'(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}', str(data.get('exclude', ''))))
         excluded.update(website_domains(data.get('existing_sites', [])))
-        catalog_industry = None if preview_only and selected_industry == 'Auto' and not body else industry
-        reviewed_options = reviewed_rows(catalog_industry, regions, excluded, submission_type)
-        paid_rows = reviewed_rows(catalog_industry, regions, excluded, submission_type, paid=True)
-        if paid_rows:
+        if site == 'grammarworkout.com' and industries == ['Education'] and not keywords:
+            keywords = ['language learning']
+        brief = Brief(regions=regions, submission_type=submission_type, category=category, industries=industries,
+                      business_name=' '.join(phrases([data.get('business_name') or ''], 1)), sub_industry=sub_industry, products=products,
+                      keywords=keywords, competitors=competitors, audience=data.get('audience') if data.get('audience') in ('B2B', 'B2C') else '',
+                      pricing=pricing, languages=[] if data.get('local_languages', True) else ['en'])
+        catalog_industry = None if preview_only and selected_industry == 'Auto' and not body else brief.industry
+        reviewed_options, paid_rows = [], []
+        if category in ('general', 'guest', 'citations'):
+            if pricing != 'paid':
+                reviewed_options = reviewed_rows(catalog_industry, regions, excluded, submission_type)
+            paid_rows = reviewed_rows(catalog_industry, regions, excluded, submission_type, paid=True)
             attach(paid_rows, include_saved=not PUBLIC)
         if preview_only:
             return jsonify(rows=preview_rows(attach(reviewed_options, include_saved=not PUBLIC)), paid_rows=paid_rows)
 
-        niche = 'language learning' if industry == 'Education' and (site == 'grammarworkout.com' or 'language' in body) else industry
-        history = f'locations-v2:{selected_industry}:{submission_type}'
         known = known_links(data.get('known'), (*regions, 'Global'))
-        if not BROWSER_HISTORY:
-            known += [{'url': row['Submission URL'], 'region': row['Search region']}
-                      for _, row in earlier_discoveries(site, history, regions)]
-        run = DiscoveryRun(
-            regions=regions, submission_type=submission_type, industry=industry, niche=niche, excluded=excluded,
-            reviewed=attach(reviewed_options, include_saved=not PUBLIC), target=target, listing_key=listing_key, known=known,
-            context={'site': site, 'history': history, 'paid_rows': paid_rows, 'notice': notice})
-        runs.add(run)
-        return respond_with_run(run, wants_stream)
+        if category not in (BACKLINKS,):
+            known += knowledge.relevant(brief, excluded)
+        if not BROWSER_HISTORY and site:
+            history = f'locations-v2:{selected_industry}:{submission_type}'
+            known += [{'url': row['Submission URL'], 'region': row['Search region']} for _, row in earlier_discoveries(site, history, regions)]
+        run = DiscoveryRun(brief, excluded=excluded, reviewed=attach(reviewed_options, include_saved=not PUBLIC), limits=limits,
+                           listing_key=listing_key, known=known,
+                           context={'site': site, 'domain': domain(url) if url else '', 'paid_rows': paid_rows, 'notice': notice})
+        title = ' · '.join(filter(None, (site or brief.business_name or ', '.join(industries), CATEGORIES[category].label if submission_type == BUSINESS_LISTING
+                                         else submission_type, ', '.join(regions[:3]))))
+        return respond_with_job(jobs.add(Job(run, title)), wants_stream)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+
+
+@app.get('/runs')
+def recent_runs():
+    # Run titles can name a client, so a public site never lists them.
+    return jsonify(runs=[] if PUBLIC else jobs.recent())
+
+
+@app.get('/runs/<run_id>/stream')
+def follow_run(run_id):
+    job = jobs.get(run_id)
+    return stream_job(job) if job else (jsonify(error='This research is no longer saved.', expired=True), 410)
+
+
+@app.post('/runs/<run_id>/control')
+def control_run(run_id):
+    data = request.get_json(silent=True)
+    action = data.get('action') if isinstance(data, dict) else None
+    if action not in ('pause', 'resume', 'stop'):
+        return jsonify(error='Choose pause, resume or stop.'), 400
+    job = jobs.get(run_id)
+    if job is None:
+        return jsonify(error='This research is no longer saved.'), 410
+    if not job.active:
+        return jsonify(error='This research is not running.'), 409
+    return jsonify(state=job.control(action))
+
+
+@app.post('/runs/<run_id>/report')
+def research_report(run_id):
+    """Export any view of a run. Listings appear whether or not they have SEO metrics."""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    view, kind = data.get('view', 'complete'), data.get('format', 'xlsx')
+    if view != 'complete' and view not in VIEWS or kind not in ('xlsx', 'csv') or view == 'complete' and kind == 'csv':
+        return jsonify(error='Choose a valid report.'), 400
+    job = jobs.get(run_id)
+    if job is None:
+        return jsonify(error='This research is no longer saved.'), 410
+    if job.active:
+        return jsonify(error='Wait for the research to finish, or stop it, before exporting.'), 409
+    if job.final is None:
+        job.final = completed_search(job.run)
+    research = dict(job.final)
+    notes = data.get('notes') if isinstance(data.get('notes'), dict) else {}
+    hidden = {site for site in data.get('hidden', []) if isinstance(site, str)} if isinstance(data.get('hidden'), list) else set()
+    for name in ('rows', 'pending_rows', 'rejected_rows'):
+        saved = attach([dict(row) for row in research[name]], include_saved=not PUBLIC) if name == 'rows' else research[name]
+        research[name] = [dict(row, Note=str(notes.get(row['Website'], ''))[:1000]) for row in saved if row['Website'] not in hidden]
+    if view == 'complete':
+        file, count = complete_report(research), len(research['rows'])
+    else:
+        rows = select(view, research)
+        if view == 'selected':
+            chosen = {site for site in data.get('selected', []) if isinstance(site, str)} if isinstance(data.get('selected'), list) else set()
+            rows = [row for row in rows if row['Website'] in chosen]
+        if not rows:
+            return jsonify(error='There are no listings in this view to export.'), 400
+        file, count = (csv_file if kind == 'csv' else view_file)(view, rows), len(rows)
+    response = send_file(file, as_attachment=True, download_name=f'ListingFinder-{view}.{kind}')
+    response.headers['X-Exported-Count'] = str(count)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.post('/analyze')
+def analyze_site():
+    data = request.get_json(silent=True)
+    url = data.get('url') if isinstance(data, dict) else None
+    if not isinstance(url, str) or not 0 < len(url.strip()) <= 2048:
+        return jsonify(error='Enter a website URL.'), 400
+    url = url.strip() if '://' in url else 'https://' + url.strip()
+    url = page_url(url) or url
+    try:
+        results, _ = public_results(public_page_pool, analyze, [url], timeout=40)
+    except (RequestException, ValueError):
+        return jsonify(error='The website could not be read. Enter the details yourself.'), 422
+    if not results:
+        return jsonify(error='The website took too long to read. Enter the details yourself.'), 504
+    found = results[0]
+    found['regions'] = [country for country in found.pop('countries') if country in COUNTRIES]
+    return jsonify(found)
+
+
+@app.get('/research-options')
+def research_options():
+    """Everything the search form needs, without any key."""
+    key = bool(brave_key())
+    options = {'modes': {}, 'custom': CUSTOM_RANGES, 'brave': key, 'price_per_1000': round(price_per_request() * 1000, 4), 'public': PUBLIC,
+               'categories': [{'id': name, 'label': item.label, 'note': item.note, 'type': item.submission_type} for name, item in CATEGORIES.items()],
+               'industries': [GENERAL, *CATS], 'views': VIEWS}
+    for name in MODES:
+        options['modes'][name] = requested_limits({'mode': name}).as_dict()
+    return jsonify(options)
+
+
+@app.get('/api-status')
+def api_status():
+    status = {'configured': bool(brave_key()), 'price_per_1000': round(price_per_request() * 1000, 4), 'moz': bool(moz_settings()[0]), 'public': PUBLIC}
+    if not PUBLIC:
+        status.update(usage.summary(BraveSearch.name), known=knowledge.summary(), database_ok=storage.integrity())
+    return jsonify(status)
+
+
+@app.post('/api-test')
+def api_test():
+    """Send one real request, so the user can confirm that the key works."""
+    if PUBLIC:
+        return jsonify(error='Connection tests are only available in a private installation.'), 403
+    if not brave_key():
+        return jsonify(ok=False, message='No Brave key is set. Add LISTINGFINDER_BRAVE_API_KEY to .env and restart.')
+    # A changing word keeps the test from being answered by an earlier cached result.
+    page = BraveSearch(brave_key()).search(f'business directory {datetime.now().strftime("%A %H %M %S")}', 'Global')
+    messages = {OK: 'Brave Search answered. The key works.', 'empty': 'Brave accepted the key but returned no results for the test.',
+                'key rejected': 'Brave rejected the key. Check that it was copied in full and belongs to the Search plan.',
+                'quota reached': 'The monthly request limit or Brave credit is used up.', 'rate limited': 'Brave is limiting requests. Try again shortly.',
+                'timeout': 'Brave did not answer in time. Try again.'}
+    return jsonify(ok=page.status in (OK, 'empty'), message=messages.get(page.status, 'Brave could not be reached. Try again.'), results=len(page.hits))
+
+
 @app.get('/antops-free-options')
 def antops_free_list():
     return jsonify(antops_free_options())
@@ -479,13 +702,16 @@ def report_status():
     return jsonify(downloaded=download_status(request.json['rows']))
 
 
-# Shown in the app only. The workbook keeps its existing columns.
-DISCOVERY_FIELDS = ('Verification', 'Checked on', 'Pricing status', 'Locations served', 'Submission route', 'Match reason')
+# The strict SEO workbook keeps its original columns. The research report has the rest.
+REPORT_FIELDS = {'Website', 'Submission URL', 'Category', 'Search region', 'Submission Type', 'Free evidence', 'Evidence URL', 'Status', 'DA', 'PA', 'Spam score',
+                 'Metric provider', 'Metric date', 'PA scope', 'PA URL', 'Metric source', 'Trust review note', 'Trust evidence URL', 'Free confirmed',
+                 'Eligibility confirmed', 'Review status', 'Link type'}
+NOT_FREE = (PRICE_PAID, PRICE_MEMBERSHIP, PRICE_INVITATION)
 
 
 def excel_report(allrows):
-    allrows = [{key: value for key, value in listing_fields(row).items()
-                if key not in ('downloaded', 'previously_found', 'listing_key', *DISCOVERY_FIELDS)}
+    allrows = [{key: ILLEGAL_CHARACTERS_RE.sub('', value) if isinstance(value, str) else value for key, value in listing_fields(row).items()
+                if key in REPORT_FIELDS}
                for row in allrows]
     allrows.sort(key=authority_sort_key)
     rows = [row for row in allrows if classify(row) == 'Verified']
@@ -544,7 +770,7 @@ def export():
 
     listings = {}
     for row in rows:
-        if (isinstance(row, dict) and 'Price (USD)' not in row
+        if (isinstance(row, dict) and 'Price (USD)' not in row and row.get('Pricing status') not in NOT_FREE
                 and quality(row) in ('Preferred', 'Acceptable', 'Trust review')
                 and (key := listing_key(row.get('Submission URL')))):
             listings.setdefault(key, row)

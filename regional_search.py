@@ -8,6 +8,7 @@ from backlinks import public_host, publisher
 from engine import US_CITY_REGIONS
 from existing_import import websites_in_text
 from pricing import normalize_url, read_page
+from public_web import require_permission
 
 LOCALES = {
     'Argentina': 'ar-es', 'Australia': 'au-en', 'Austria': 'at-de', 'Bahrain': 'bh-ar',
@@ -54,6 +55,9 @@ ROUNDUP_SOURCES = {
 }
 NON_DIRECTORY_HOSTS = {
     'google', 'bing', 'bingplaces', 'apple', 'facebook', 'instagram', 'youtube', 'linkedin', 'x', 'twitter', 'reddit',
+    'pinterest', 'tiktok', 'quora', 'medium', 'wikipedia', 'whatsapp', 'telegram', 't', 'wa', 'bit', 'goo', 'threads', 'vimeo',
+    'github', 'slideshare', 'scribd', 'wordpress', 'blogspot', 'w3', 'cloudflare', 'gravatar', 'schema', 'archive', 'forbes',
+    'hubspot', 'semrush', 'ahrefs', 'moz', 'shopify', 'wix', 'squarespace', 'canva', 'mailchimp', 'godaddy',
 }
 MAX_LINKS_PER_ROUNDUP = 150
 
@@ -80,6 +84,7 @@ def directory_roundups(regions, candidates):
 
 
 def roundup_links(url, excluded, *, heading=''):
+    require_permission(url)
     try:
         page, final = read_page(url)
     except ValueError:
@@ -134,32 +139,3 @@ def provider_locale(region, query):
 def directory_search_hit(hit):
     context = ' '.join(str(hit.get(key) or '') for key in ('title', 'body', 'href'))
     return bool(DIRECTORY_SIGNAL.search(re.sub(r'[-_/.]+', ' ', context)))
-
-
-def local_directory_queries(region, market):
-    country = region.rsplit(', ', 1)[-1]
-    if country == 'India':
-        return ['भारत व्यापार निर्देशिका मुफ्त कंपनी लिस्टिंग',
-                'site:.in add business free directory company registration',
-                'India free business database SME supplier company online register',
-                'Indian local business directories add your company Mumbai Delhi Bengaluru Chennai',
-                'India free company profiles register business Hyderabad Ahmedabad Jaipur Kolkata']
-    if region == 'Global':
-        return ['international business directory free listing choose your country',
-                'worldwide business directory add a company in multiple countries for free']
-    if country == 'Qatar':
-        return ['دليل الشركات قطر أضف شركتك',
-                'site:.qa أضف شركتك دليل الشركات',
-                'Doha "business directory" "add listing"']
-    if country == 'United Arab Emirates':
-        return [f'site:.ae {market} add your business free listing',
-                f'{market} local directory list or claim company profile']
-    local_terms = {
-        'Germany': 'Branchenbuch Firma kostenlos eintragen',
-        'France': 'annuaire professionnel ajouter entreprise gratuitement',
-        'Netherlands': 'bedrijvengids gratis bedrijf aanmelden',
-        'Brazil': 'guia comercial cadastrar empresa grátis',
-        'Mexico': 'directorio empresarial registrar negocio gratis',
-        'Saudi Arabia': 'دليل الشركات السعودية أضف شركتك مجانا',
-    }
-    return [f'{market} {local_terms[country]}'] if country in local_terms else []
