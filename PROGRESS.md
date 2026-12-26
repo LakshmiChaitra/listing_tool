@@ -7,7 +7,7 @@ Updated 2026-12-26. Branch `brave-research-engine`, local commits only.
 - Search providers: Serper first, Brave optional, free engines as fallback
 - Credit saving: credits read from Serper's replies, a total credit limit, result pages kept 72 hours, related searches and submission links reused, no search while waiting websites should reach the target
 - benchmark.py: seven live benchmarks behind a credit limit
-- Research engine:, exact request and cost limits, query planning, adaptation, saturation, roundup discovery, resumable background jobs
+- Research engine: exact request and cost limits, query planning, adaptation, saturation, roundup discovery, resumable background jobs
 - 14 research categories, 7 statuses, evidence checks, pricing, Quality Score, saved directories, competitor checks
 - Research screen: website reading, depths and custom limits, live progress, pause, resume, stop, find more, views, filters, notes, shortlist, hide, exports, Search API page
 - 12-sheet Excel report, CSV exports, strict SEO export unchanged
