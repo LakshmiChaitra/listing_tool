@@ -145,7 +145,7 @@ def test_verified_listings_export_without_seo_scores(client, web, use):
     assert (chosen[0]['Pricing'], chosen[0]['Listing cost'], chosen[0]['Billing'], chosen[0]['Notes']) == ('Paid', '49.0', 'Yearly', "'=1+1")
     assert report(view='live', hidden=['pricey.com']).headers['X-Exported-Count'] == '3'
     book = openpyxl.load_workbook(io.BytesIO(report(view='complete').data))
-    assert book.sheetnames == ['Research Summary', 'Live Verified Listings', 'Free Listings', 'Paid Listings', 'Industry-Specific Listings', 'Previously Verified Listings',
+    assert book.sheetnames == ['All Listings', 'Research Summary', 'Live Verified Listings', 'Free Listings', 'Paid Listings', 'Industry-Specific Listings', 'Previously Verified Listings',
                                'SEO-Qualified Listings', 'Listings Awaiting SEO Metrics', 'Competitor Opportunities', 'Needs Manual Review', 'Rejected Candidates', 'Research Statistics']
     live = book['Live Verified Listings']
     assert live.max_row == 5 and live.freeze_panes == 'A2' and live.auto_filter.ref and live['C2'].hyperlink.target.startswith('https://')

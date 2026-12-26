@@ -160,6 +160,7 @@ def complete_report(research):
     statistics, brief = research['statistics'], research['brief']
     metrics = sum(row.get('DA') is not None for row in research['rows'])
     listed = lambda name: ', '.join(brief.get(name) or []) or 'Not given'
+    add_sheet(book, 'All Listings', COLUMNS, research['rows'], 'No listings were found in this research.')
     pairs_sheet(book, 'Research Summary', [
         ('Report date', datetime.now(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %H:%M IST')),
         ('Result', research['message']), ('Website', research.get('site') or 'Not given'), ('Business name', brief.get('business_name') or 'Not given'),

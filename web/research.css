@@ -1,7 +1,10 @@
 /* Research form, progress panel and results. Colours follow the existing ListingFinder theme. */
-.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px;margin:14px 0}
+:root{color-scheme:dark}
+.field-grid{display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px;margin:14px 0}
 .field{display:flex;flex-direction:column;gap:5px;margin:0;min-width:0;color:#aabbd3;font-size:13px}
 .field input,.field select,.field textarea{width:100%;font-size:15px;color:#e5edf9}
+/* Checkboxes keep their own size, so boxes and names line up in two columns. */
+.field input[type=checkbox],.menu input[type=checkbox]{flex:none;width:16px;height:16px;margin:0;padding:0;accent-color:#4169e1}
 .field small{font-size:12px}
 .site-row{display:flex;gap:10px;flex-wrap:wrap}
 .site-row input[type=url]{flex:1 1 320px;width:auto}

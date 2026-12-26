@@ -1,6 +1,6 @@
 # ListingFinder development progress
 
-Updated 2026-12-26. Branch `brave-research-engine`, local commits only.
+Updated 2026-12-26. Branch `serper-research-engine`.
 
 ## Done
 
@@ -10,7 +10,7 @@ Updated 2026-12-26. Branch `brave-research-engine`, local commits only.
 - Research engine: exact request and cost limits, query planning, adaptation, saturation, roundup discovery, resumable background jobs
 - 14 research categories, 7 statuses, evidence checks, pricing, Quality Score, saved directories, competitor checks
 - Research screen: website reading, depths and custom limits, live progress, pause, resume, stop, find more, views, filters, notes, shortlist, hide, exports, Search API page
-- 12-sheet Excel report, CSV exports, strict SEO export unchanged
+- 13-sheet Excel report, CSV exports, strict SEO export unchanged
 - Start.bat for Windows, README, .env.example, render.yaml
 - 226 offline tests
 

@@ -246,7 +246,7 @@ const label=make('label','Cost limit in US$ (0 for none)','field'),input=make('i
 input.type='number';input.id='custom-cost';input.min=0;input.max=100;input.step='0.01';input.value=0;
 label.append(input);
 $('custom-fields').append(label);
-$('export-view').append(new Option('Complete report','complete'));
+$('export-view').append(new Option('All listings (complete report)','complete'));
 for(const [name,title] of Object.entries(options.views))$('export-view').add(new Option(title,name));
 $('export-view').add(new Option('New SEO-qualified listings only','strict'));
 updateBudget();
@@ -740,14 +740,25 @@ status.textContent=error.message;
 }
 
 // Exports
+let savedFile=null;
 function deliver(blob,name){
-const url=URL.createObjectURL(blob),anchor=make('a');
-anchor.href=url;anchor.download=name;anchor.click();
-setTimeout(()=>URL.revokeObjectURL(url),1000);
+/* Keep the file until the next export, so it can still be saved when the browser blocks or delays the download. */
+if(savedFile)URL.revokeObjectURL(savedFile.href);
+savedFile=make('a','Download the file again');
+savedFile.href=URL.createObjectURL(blob);savedFile.download=name;savedFile.hidden=true;
+document.body.append(savedFile);
+savedFile.click();
+savedFile.remove();savedFile.hidden=false;
+}
+async function requestReport(address,body){
+let response;
+try{response=await fetch(address,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+catch{throw Error('ListingFinder is not running, so the file could not be made. Start it again with Start.bat (Start.command on a Mac), then press Export.')}
+if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Could not prepare the report.');
+return response;
 }
 async function reportFile(listings){
-const response=await fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:listings})});
-if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Could not prepare the Excel report.');
+const response=await requestReport('/export',{rows:listings});
 return {file:await response.blob(),included:Number(response.headers.get('X-Exported-Count')),skipped:Number(response.headers.get('X-Skipped-Count'))};
 }
 async function strictExport(){
@@ -762,19 +773,20 @@ const all=[...rows,...pendingRows];
 const body={view:name,format:name==='complete'?'xlsx':format,selected:[...selected],hidden:all.filter(row=>mark(row).hidden||isExisting(row)).map(row=>row.Website),
 notes:Object.fromEntries(all.filter(row=>mark(row).note).map(row=>[row.Website,mark(row).note]))};
 if(name==='selected'&&!selected.size)throw Error('Select at least one result first.');
-const response=await fetch('/runs/'+encodeURIComponent(currentRun.id)+'/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Could not prepare the report.');
+const response=await requestReport('/runs/'+encodeURIComponent(currentRun.id)+'/report',body);
 const count=Number(response.headers.get('X-Exported-Count'));
 deliver(await response.blob(),'ListingFinder-'+name+'.'+body.format);
 return 'Exported '+count+(count===1?' listing.':' listings.');
 }
 async function download(){
-if(exportInProgress||!currentRun)return;
+if(exportInProgress)return;
+if(!currentRun){$('exportstatus').textContent='Open or start a research first.';return}
 exportInProgress=true;render();
 $('exportstatus').textContent='Preparing the report…';
 try{
 const name=$('export-view').value;
-$('exportstatus').textContent=name==='strict'?await strictExport():await researchExport(name,$('export-format').value);
+const message=name==='strict'?await strictExport():await researchExport(name,$('export-format').value);
+$('exportstatus').replaceChildren(message+' ',savedFile);
 }catch(error){$('exportstatus').textContent=error.message}
 finally{exportInProgress=false;render()}
 }
