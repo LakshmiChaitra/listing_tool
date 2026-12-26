@@ -1,8 +1,13 @@
 """Search adapters. Each returns one page of web hits and a plain status, and never raises."""
+import hashlib
+import json
+import logging
 import os
 import random
+import re
 from collections import OrderedDict
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic, sleep
 
@@ -10,9 +15,12 @@ import requests
 from ddgs import DDGS
 from ddgs.exceptions import DDGSException, TimeoutException
 
+import storage
 import usage
 from regional_search import provider_locale
-from settings import decimal
+from settings import BRAVE, SERPER, decimal, positive
+
+log = logging.getLogger('listingfinder.search')
 
 OK, EMPTY, ERROR, TIMEOUT, RATE_LIMITED, QUOTA, DENIED, NO_BUDGET = (
     'ok', 'empty', 'error', 'timeout', 'rate limited', 'quota reached', 'key rejected', 'budget reached')
@@ -28,6 +36,7 @@ class SearchPage:
     more: bool = False
     calls: int = 1
     billed: int = 0
+    related: list = field(default_factory=list)
 
 
 def usable_hits(results, address):
@@ -65,14 +74,51 @@ class PageCache:
             self.pages.clear()
 
 
+class SavedPages:
+    """Keep Serper result pages on disk for a few days, so repeating or resuming a search does not spend credits again."""
+
+    def hours(self):
+        value = os.getenv('LISTINGFINDER_SERPER_CACHE_HOURS', '').strip()
+        return min(int(value), 720) if value.isdigit() else 72
+
+    def get(self, key):
+        if not self.hours():
+            return None
+        oldest = (datetime.now(timezone.utc) - timedelta(hours=self.hours())).isoformat()
+        try:
+            with storage.connect() as db:
+                row = db.execute('SELECT page FROM search_pages WHERE id=? AND saved>?', (self.name(key), oldest)).fetchone()
+            return replace(SearchPage(**json.loads(row[0])), calls=0, billed=0) if row else None
+        except Exception as error:  # A damaged cache must never stop a search.
+            log.warning('event=cache-read-failed kind=%s', type(error).__name__)
+            return None
+
+    def put(self, key, page):
+        if not self.hours():
+            return
+        now = datetime.now(timezone.utc)
+        try:
+            with storage.connect() as db:
+                db.execute('DELETE FROM search_pages WHERE saved<?', ((now - timedelta(hours=self.hours())).isoformat(),))
+                db.execute('INSERT INTO search_pages VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET saved=excluded.saved, page=excluded.page',
+                           (self.name(key), now.isoformat(), json.dumps(asdict(page))))
+        except Exception as error:
+            log.warning('event=cache-write-failed kind=%s', type(error).__name__)
+
+    @staticmethod
+    def name(key):
+        return hashlib.sha256(json.dumps(key).encode()).hexdigest()
+
+
 class Pace:
     """Space requests evenly below the plan's per-second limit."""
 
-    def __init__(self):
+    def __init__(self, setting, default):
+        self.setting, self.default = setting, default
         self.limit, self.next, self.lock = None, 0.0, Lock()
 
     def wait(self):
-        rate = max(0.5, decimal('LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND', 10))
+        rate = max(0.5, decimal(self.setting, self.default))
         with self.lock:
             rate = min(rate, self.limit or rate)
             now = monotonic()
@@ -89,24 +135,167 @@ class Pace:
             pass
 
 
-cache, pace = PageCache(), Pace()
+cache, saved_pages = PageCache(), SavedPages()
+pace = Pace('LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND', 10)
+serper_pace = Pace('LISTINGFINDER_SERPER_REQUESTS_PER_SECOND', 5)
 
 
-class BraveSearch:
-    """https://api-dashboard.search.brave.com/api-reference/web/search/get"""
-    name = 'Brave Search API'
+class KeyedSearch:
+    """Budgets, usage records, pacing and retries that every provider with a key shares."""
     paid = True
     max_page = 10
     parallel = 6
+    credits = 1
+    ATTEMPTS = 4
+    LONGEST_WAIT = 8
+    pace = pace
+
+    def __init__(self, key):
+        self.key = key
+
+    def fetch(self, params, page, permit):
+        """Send one search. `permit` is asked before every request, so retries stay inside the budget too."""
+        status = ERROR
+        for attempt in range(self.ATTEMPTS):
+            if not permit():
+                return SearchPage(status=status if attempt else NO_BUDGET, calls=attempt * self.credits)
+            if not usage.reserve(self.name, self.credits):
+                return SearchPage(status=QUOTA, calls=attempt * self.credits)
+            self.pace.wait()
+            result, delay = self.request(params, page)
+            usage.finish(self.name, result.status, result.billed, self.credits)
+            result.calls = (attempt + 1) * self.credits
+            if delay is None:
+                return result
+            status = result.status
+            if delay and attempt + 1 < self.ATTEMPTS:
+                sleep(delay * 2 ** attempt + random.uniform(0, 0.2))
+        return SearchPage(status=status, calls=self.ATTEMPTS * self.credits)
+
+    def retry_delay(self, headers):
+        """Seconds the provider asks for, or None when that is too long for a live search."""
+        value = headers.get('Retry-After') or headers.get('X-RateLimit-Reset', '1').split(',')[0]
+        try:
+            delay = max(1.0, float(value))
+        except ValueError:
+            delay = 1.0
+        return delay if delay <= self.LONGEST_WAIT else None
+
+
+def read_json(response):
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    return data if isinstance(data, dict) else {}
+
+
+SUBMIT_LINK = re.compile(r'\b(?:add|submit|list|register|claim|post)\b.{0,25}\b(?:business|company|listing|site|website|article|supplier)\b|\bget listed\b|\bwrite for us\b', re.I)
+OPERATORS = re.compile(r'-?\b(?:site|intitle|inurl|intext|allintitle|allinurl):(?:"[^"]*"|\S+)|\bOR\b|(?<!\S)-\S+', re.I)
+
+
+class SerperSearch(KeyedSearch):
+    """Google results through https://serper.dev. One credit buys a page of up to 10 results."""
+    name = SERPER
+    ENDPOINT = 'https://google.serper.dev/search'
+    ACCOUNT = 'https://google.serper.dev/account'
+    LANGUAGES = {'jp': 'ja', 'kr': 'ko', 'zh': 'zh-cn', 'tzh': 'zh-tw'}
+    pace = serper_pace
+
+    def __init__(self, key):
+        super().__init__(key)
+        # Google may cap a page at 10 results, so larger pages are only used when the owner asks for them.
+        self.results = max(10, positive('LISTINGFINDER_SERPER_RESULTS', 10, 100))
+        self.credits = 1 if self.results <= 10 else 2
+        self.refused_places, self.simple = set(), False
+
+    def locale(self, region, query):
+        country, _, language = provider_locale(region, query).partition('-')
+        country = {'uk': 'gb', 'wt': ''}.get(country, country)
+        return country, 'en' if query.isascii() or language == 'wt' else self.LANGUAGES.get(language, language)
+
+    def search(self, query, region, page=1, permit=always):
+        country, language = self.locale(region, query)
+        query = ' '.join(query.split())[:400]
+        place = region.replace('USA', 'United States') if ', ' in region else ''
+        key = ('serper', query.casefold(), country, language, place, self.results, page)
+        if stored := cache.get(key) or saved_pages.get(key):
+            return stored
+        body = {'q': self.plain(query) if self.simple else query, 'hl': language, 'num': self.results, 'page': page}
+        if country:
+            body['gl'] = country
+        if place and place not in self.refused_places:
+            body['location'] = place
+        result = self.fetch(body, page, permit)
+        if result.status in (OK, EMPTY):
+            cache.put(key, result)
+            saved_pages.put(key, result)
+        return result
+
+    @staticmethod
+    def plain(query):
+        return ' '.join(OPERATORS.sub(' ', query).replace('"', ' ').split())
+
+    def request(self, body, page):
+        """Return a page, plus the wait before a retry when another try may work."""
+        try:
+            response = requests.post(self.ENDPOINT, json=body, timeout=(4, 15),
+                                     headers={'X-API-KEY': self.key, 'Content-Type': 'application/json'})
+        except requests.Timeout:
+            return SearchPage(status=TIMEOUT), 0.5
+        except requests.RequestException:
+            return SearchPage(status=ERROR), 0.5
+        data, code = read_json(response), response.status_code
+        if code == 200:
+            return self.read(data, page), None
+        message = str(data.get('message') or '').casefold()
+        if code == 402 or 'credit' in message:
+            return SearchPage(status=QUOTA), None
+        if code in (401, 403):
+            return SearchPage(status=DENIED), None
+        if code == 429:
+            return SearchPage(status=RATE_LIMITED), self.retry_delay(response.headers)
+        if code == 400:
+            # Serper does not publish which places and query patterns a plan accepts, so drop the likely cause and try again.
+            simpler = self.plain(body['q'])
+            if simpler and simpler != body['q'] and ('allowed' in message or 'location' not in body):
+                self.simple = self.simple or 'allowed' in message
+                body['q'] = simpler
+                return SearchPage(status=ERROR), 0
+            if 'location' in body:
+                self.refused_places.add(body.pop('location'))
+                return SearchPage(status=ERROR), 0
+        return SearchPage(status=ERROR), 0.5 if code >= 500 else None
+
+    def read(self, data, page):
+        organic = [item for item in data.get('organic') or [] if isinstance(item, dict)]
+        hits = usable_hits([dict(item, body=item.get('snippet')) for item in organic], 'link')
+        more = len(hits) >= 0.7 * min(self.results, 10) and page < self.max_page
+        # Google sometimes shows a site's own "Add your business" link below its result.
+        links = [link for item in organic for link in item.get('sitelinks') or [] if isinstance(link, dict)]
+        hits += usable_hits([link for link in links if SUBMIT_LINK.search(str(link.get('title') or ''))], 'link')
+        spent = data.get('credits')
+        billed = spent if isinstance(spent, int) and not isinstance(spent, bool) and 0 <= spent <= 100 else self.credits
+        related = [str(item.get('query') or '')[:120] for item in data.get('relatedSearches') or [] if isinstance(item, dict)]
+        return SearchPage(hits, OK if hits else EMPTY, more, billed=billed, related=[text for text in related if text])
+
+    def balance(self):
+        """Credits Serper reports for the account, or None when it does not say."""
+        try:
+            response = requests.get(self.ACCOUNT, timeout=(4, 8), headers={'X-API-KEY': self.key})
+        except requests.RequestException:
+            return None
+        value = read_json(response).get('balance') if response.status_code == 200 else None
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+class BraveSearch(KeyedSearch):
+    """https://api-dashboard.search.brave.com/api-reference/web/search/get"""
+    name = BRAVE
     ENDPOINT = 'https://api.search.brave.com/res/v1/web/search'
     COUNTRIES = set('AR AU AT BE BR CA CL DK FI FR DE GR HK IN ID IT JP KR MY MX NL NZ NO CN PL PT PH '
                     'RU SA ZA ES SE CH TW TR GB US'.split())
     LANGUAGES = {'pt': 'pt-pt', 'zh': 'zh-hans', 'tzh': 'zh-hant', 'jp': 'jp', 'kr': 'ko', 'no': 'nb'}
-    ATTEMPTS = 4
-    LONGEST_WAIT = 8
-
-    def __init__(self, key):
-        self.key = key
 
     def locale(self, region, query):
         country, _, language = provider_locale(region, query).partition('-')
@@ -128,24 +317,10 @@ class BraveSearch:
             return stored
         params = {'q': query, 'count': 20, 'offset': page - 1, 'country': country, 'search_lang': language,
                   'result_filter': 'web', 'text_decorations': 'false'}
-        status = ERROR
-        for attempt in range(self.ATTEMPTS):
-            if not permit():
-                return SearchPage(status=status if attempt else NO_BUDGET, calls=attempt)
-            if not usage.reserve(self.name):
-                return SearchPage(status=QUOTA, calls=attempt)
-            pace.wait()
-            result, delay = self.request(params, page)
-            usage.finish(self.name, result.status, result.billed)
-            result.calls = attempt + 1
-            if delay is None:
-                if result.status in (OK, EMPTY):
-                    cache.put(key, result)
-                return result
-            status = result.status
-            if attempt + 1 < self.ATTEMPTS:
-                sleep(delay * 2 ** attempt + random.uniform(0, 0.2))
-        return SearchPage(status=status, calls=self.ATTEMPTS)
+        result = self.fetch(params, page, permit)
+        if result.status in (OK, EMPTY):
+            cache.put(key, result)
+        return result
 
     def request(self, params, page):
         """Return a page, plus the wait before a retry when the failure looks temporary."""
@@ -157,11 +332,7 @@ class BraveSearch:
         except requests.RequestException:
             return SearchPage(status=ERROR), 0.5
         pace.learn(response.headers)
-        try:
-            data = response.json()
-        except ValueError:
-            data = {}
-        data = data if isinstance(data, dict) else {}
+        data = read_json(response)
         if response.status_code == 200:
             hits = usable_hits((data.get('web') or {}).get('results') or [], 'url')
             more = bool((data.get('query') or {}).get('more_results_available'))
@@ -175,15 +346,6 @@ class BraveSearch:
         if response.status_code == 429:
             return SearchPage(status=RATE_LIMITED), self.retry_delay(response.headers)
         return SearchPage(status=ERROR), 0.5 if response.status_code >= 500 else None
-
-    def retry_delay(self, headers):
-        """Seconds the provider asks for, or None when that is too long for a live search."""
-        value = headers.get('Retry-After') or headers.get('X-RateLimit-Reset', '1').split(',')[0]
-        try:
-            delay = max(1.0, float(value))
-        except ValueError:
-            delay = 1.0
-        return delay if delay <= self.LONGEST_WAIT else None
 
 
 class FreeWebSearch:
@@ -218,11 +380,14 @@ class FreeWebSearch:
         return SearchPage(status=status, calls=calls)
 
 
-def brave_key():
-    return os.getenv('LISTINGFINDER_BRAVE_API_KEY', '').strip()
+KEYED = ((SerperSearch, 'LISTINGFINDER_SERPER_API_KEY'), (BraveSearch, 'LISTINGFINDER_BRAVE_API_KEY'))
+
+
+def keyed_providers():
+    """Providers whose key is set, in the order they are used."""
+    return [build(key) for build, name in KEYED if (key := os.getenv(name, '').strip())]
 
 
 def configured_providers():
-    """Brave first when its key is set. The free engines stay as a fallback."""
-    key = brave_key()
-    return [*([BraveSearch(key)] if key else []), FreeWebSearch()]
+    """Serper first, then Brave when its optional key is set. The free engines stay as a fallback."""
+    return [*keyed_providers(), FreeWebSearch()]

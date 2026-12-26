@@ -14,6 +14,7 @@ TABLES = (
     'CREATE TABLE IF NOT EXISTS directory_checks (domain TEXT, kind TEXT, checked TEXT, status TEXT, reason TEXT)',
     'CREATE INDEX IF NOT EXISTS directory_checks_domain ON directory_checks (domain, kind)',
     'CREATE TABLE IF NOT EXISTS directory_queries (domain TEXT, kind TEXT, query TEXT, PRIMARY KEY (domain, kind, query))',
+    'CREATE TABLE IF NOT EXISTS search_pages (id TEXT PRIMARY KEY, saved TEXT, page TEXT)',
     'CREATE TABLE IF NOT EXISTS research_runs (id TEXT PRIMARY KEY, updated TEXT, title TEXT, summary TEXT, state TEXT)',
 )
 _ready = set()

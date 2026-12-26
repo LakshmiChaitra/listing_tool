@@ -17,7 +17,7 @@ from competitors import LISTING, confirm_presence
 from engine import (ACCESS_BLOCKED, ACTION_PATH, BLOCKED, BUSINESS_LISTING, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, GONE, INELIGIBLE,
                     INFO_PATH, IRRELEVANT, LIVE, NO_ROUTE, PAID_ONLY, PREVIOUS, REJECTED, UNCLEAR, UNCONFIRMED, UNREACHABLE, UNVERIFIED,
                     VERIFIED, assess, country_of, domain, result)
-from queries import Query, expand, plan_queries
+from queries import Query, expand, plan_queries, too_similar
 from regional_search import NON_DIRECTORY_HOSTS, ROUNDUP_PATH, directory_roundups, directory_search_hit, roundup_links
 from scoring import assess_quality
 from search_provider import EMPTY, FINAL, NO_BUDGET, OK, RATE_LIMITED, configured_providers
@@ -28,6 +28,7 @@ QUEUE_ENOUGH = 40
 # Wait this long before trying a silent search engine again, up to PAUSES times per run.
 PAUSE_SECONDS = 20
 PAUSES = 2
+MOST_RELATED = 12
 WAVES = 3
 TIMED_OUT = 'timed out'
 STATUS = {VERIFIED: LIVE, UNCONFIRMED: ELIGIBLE, BLOCKED: ACCESS_BLOCKED, UNREACHABLE: UNVERIFIED, TIMED_OUT: UNVERIFIED,
@@ -46,7 +47,11 @@ SEARCH_MESSAGES = {
     'local language': 'Searching in local languages', 'roundup': 'Looking for directory roundup pages', 'competitor': 'Discovering competitor listings',
     'own listings': 'Checking where your business is already listed', 'places': 'Searching regional directories',
     'national': 'Searching regional directories', 'chamber': 'Searching chambers of commerce', 'association': 'Searching trade associations',
-    'similar': 'Following up productive finds', 'learned': 'Following up productive finds', 'guidelines': 'Searching contributor pages'}
+    'similar': 'Following up productive finds', 'related': 'Following up productive finds', 'learned': 'Following up productive finds', 'guidelines': 'Searching contributor pages'}
+
+
+RELATED_DIRECTORY = re.compile(r'\b(?:director(?:y|ies)|yellow pages|listing (?:sites?|websites?|portals?)|(?:business|company|free) listings?|citations?|(?:add|submit|list|register) (?:my |your )?(?:business|company))\b', re.I)
+QUESTION = re.compile(r'^(?:what|how|is|are|which|why|can|do|does|who)\b|\b(?:jobs?|salary|login|pdf|excel|download)\b', re.I)
 
 
 @dataclass
@@ -85,7 +90,7 @@ class DiscoveryRun:
     """All state for one research job, so it can pause, survive a restart and carry on."""
     SAVED = ('id', 'target', 'step', 'excluded', 'seen', 'closed', 'verified', 'previous', 'others', 'checked', 'duplicates', 'roundup_publishers',
              'attempts', 'family_new', 'family_calls', 'family_verified', 'source_checked', 'source_found', 'region_calls', 'candidate_sites',
-             'calls', 'billed', 'searches', 'failed_searches', 'pages', 'raw_results', 'repeats', 'elapsed', 'stop_reason', 'wave', 'tried',
+             'calls', 'billed', 'spent', 'related_used', 'searches', 'failed_searches', 'pages', 'raw_results', 'repeats', 'elapsed', 'stop_reason', 'wave', 'tried',
              'titles', 'query_stats', 'presence', 'own_listings', 'mentions', 'session', 'context', 'ai_passes', 'disabled', 'web_candidates')
 
     def __init__(self, brief, *, excluded=(), reviewed=(), limits=None, listing_key, known=(), providers=None, context=None):
@@ -122,10 +127,11 @@ class DiscoveryRun:
         self.ai_passes = 0 if ai_search_enabled() and brief.category != BACKLINKS else 2
         self.ai_failed = False
         self.calls = self.billed = self.searches = self.failed_searches = self.pages = self.web_candidates = 0
-        self.unsettled = 0  # paid requests sent and not yet known to be billed
+        self.spent, self.related_used = 0.0, 0
+        self.unsettled = 0.0  # price of paid requests sent and not yet known to be billed
         self.jobs = {}
         self.elapsed, self.stop_reason, self.activity = 0.0, '', 'Analyzing business requirements'
-        self.session = {'calls': 0, 'billed': 0, 'pages': 0, 'seconds': 0.0}
+        self.session = {'calls': 0, 'spent': 0.0, 'pages': 0, 'seconds': 0.0}
         for row in reviewed:
             self.add_known(row['Submission URL'], row['Search region'], row, 20)
         for item in known:
@@ -206,26 +212,34 @@ class DiscoveryRun:
     def permit(self, provider):
         """Take one request from the budget. Called before every request, including retries."""
         with self.budget_lock:
-            if self.control == 'stop' or self.session['calls'] >= self.limits.requests:
+            # A larger result page takes two credits, and the budget counts credits.
+            credits = getattr(provider, 'credits', 1)
+            if self.control == 'stop' or self.session['calls'] + credits > self.limits.requests or self.over_cost(provider):
                 return False
-            if getattr(provider, 'paid', False) and self.limits.cost and (
-                    (self.session['billed'] + self.unsettled + 1) * price_per_request() > self.limits.cost + 1e-9):
-                return False
-            self.session['calls'] += 1
-            self.calls += 1
-            self.unsettled += bool(getattr(provider, 'paid', False))
+            self.session['calls'] += credits
+            self.calls += credits
+            self.unsettled += credits * self.price(provider)
             return True
+
+    @staticmethod
+    def price(provider):
+        return price_per_request(provider.name) if getattr(provider, 'paid', False) else 0.0
+
+    def over_cost(self, provider):
+        price = self.price(provider) * getattr(provider, 'credits', 1)
+        return bool(price and self.limits.cost and self.session.get('spent', 0) + self.unsettled + price > self.limits.cost + 1e-9)
 
     def settle_bill(self, provider, page):
         """Replace the reserved cost of finished requests with what the provider bills for them."""
         with self.budget_lock:
-            if getattr(provider, 'paid', False):
-                self.unsettled = max(0, self.unsettled - page.calls)
+            price = self.price(provider)
+            self.unsettled = max(0.0, self.unsettled - page.calls * price)
             self.billed += page.billed
-            self.session['billed'] += page.billed
+            self.spent += page.billed * price
+            self.session['spent'] = self.session.get('spent', 0) + page.billed * price
 
     def cost(self):
-        return round(self.billed * price_per_request(), 4)
+        return round(self.spent, 4)
 
     # Search
     def provider(self):
@@ -300,9 +314,22 @@ class DiscoveryRun:
         self.family_new[query.family] += fresh
         self.recent.append((query.family, fresh, len(self.verified)))
         # A page of repeats means the engine has nothing further for this wording.
-        if page.more and fresh >= 2 and query.page < provider.max_page:
-            following = Query(**asdict(query) | {'page': query.page + 1, 'base': min(9, 4 + fresh / 2), 'retried': False})
+        share = fresh / max(1, len(page.hits))
+        if page.more and fresh >= 2 and share >= 0.2 and query.page < provider.max_page:
+            following = Query(**asdict(query) | {'page': query.page + 1, 'base': min(9, 4 + 6 * share), 'retried': False})
             self.queries.append(following)
+        if fresh >= 3 and not query.subject:
+            self.take_related(query, page.related)
+
+    def take_related(self, query, texts):
+        """The search engine names related searches for free. Keep those that look for submission sites."""
+        for text in texts:
+            wanted = RELATED_DIRECTORY.search(text) if self.business else CONTENT_SIGNAL.search(text)
+            if self.related_used >= MOST_RELATED or not wanted or QUESTION.search(text) or too_similar(text, self.tried):
+                continue
+            self.related_used += 1
+            self.tried.append(text)
+            self.queries.append(Query(text, query.region, 'related', 6.5))
 
     def take_hit(self, query, hit, position):
         url, title = hit['href'], hit['title']
@@ -538,7 +565,7 @@ class DiscoveryRun:
         """Give Find more a fresh budget and, when the target was reached, a higher target."""
         if self.count() >= self.target:
             self.target = self.count() + self.step
-        self.session = {'calls': 0, 'billed': 0, 'pages': 0, 'seconds': 0.0}
+        self.session = {'calls': 0, 'spent': 0.0, 'pages': 0, 'seconds': 0.0}
         self.recover()
         self.recent.clear()
         if self.stop_reason == 'saturated' and self.wave >= WAVES:
@@ -594,6 +621,7 @@ class DiscoveryRun:
                 'Websites checked': self.pages, 'Live verified': len(self.verified), 'Previously verified, not confirmed today': len(self.previous),
                 'Needs manual review': self.pending_total(), 'Rejected or irrelevant': rejected,
                 'Rejection rate (%)': round(100 * rejected / checked, 1), 'Verification success rate (%)': round(100 * len(self.verified) / checked, 1),
+                'Live-verified listings per search request': round(len(self.verified) / self.calls, 2) if self.calls else None,
                 'Search requests per live-verified listing': round(self.calls / len(self.verified), 2) if self.verified else None,
                 'Query expansion rounds': self.wave, 'Directory roundups read': len(self.roundups_seen) - len(self.roundup_queue),
                 'Research time (seconds)': round(self.elapsed, 1), 'Estimated search cost (US$)': self.cost()}
@@ -669,13 +697,16 @@ class DiscoveryRun:
 
     def out_of_budget(self):
         """Return why no further paid search may start, or ''."""
-        if self.session['calls'] >= self.limits.requests:
-            return 'searches'
         provider = self.provider()
-        if provider and getattr(provider, 'paid', False) and self.limits.cost and (
-                (self.session['billed'] + 1) * price_per_request() > self.limits.cost + 1e-9):
-            return 'cost'
-        return ''
+        if self.session['calls'] + getattr(provider, 'credits', 1) > self.limits.requests:
+            return 'searches'
+        return 'cost' if self.over_cost(provider) else ''
+
+    def enough_queued(self):
+        """The websites already waiting should reach the target, so another search would be wasted."""
+        checked = sum(self.source_checked.values())
+        waiting = len(self.queue) + sum(job[0] == 'page' for job in self.jobs.values())
+        return checked >= 30 and waiting * len(self.verified) / checked >= 1.5 * (self.target - self.count())
 
     def finish(self):
         """Nothing is running. Return True with a reason when the job is over."""
@@ -707,7 +738,7 @@ class DiscoveryRun:
                 len(self.queries) < 4 or self.unproductive()):
             self.adapt()
         searching = running('search')
-        while (provider and self.queries and searching < provider.parallel and not self.out_of_budget()
+        while (provider and self.queries and searching < provider.parallel and not self.out_of_budget() and not self.enough_queued()
                and self.session['calls'] + searching < limits.requests and len(self.queue) < QUEUE_ENOUGH):
             query = self.next_query()
             self.activity = SEARCH_MESSAGES.get(query.family, 'Searching business directories')
@@ -751,7 +782,7 @@ class DiscoveryRun:
             elif kind == 'ai':
                 self.ai_passes -= 1
         jobs.clear()
-        self.unsettled = 0
+        self.unsettled = 0.0
 
     def receive(self, kind, item, future, additions):
         try:

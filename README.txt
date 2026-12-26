@@ -12,16 +12,22 @@ Start on macOS
 
 Double-click Start.command, or run bash Start.command in Terminal. Keep the Terminal window open.
 
-Add the Brave Search API key
+Add the Serper key
 
-The app works without a key by using free public search engines, but those often return nothing or time out. Brave is the only paid service it needs.
+Serper returns Google results and is the only key ListingFinder needs. Its website offers 2,500 free queries to a new account without a credit card.
 
-1. Create a key at https://api-dashboard.search.brave.com (Search plan). Brave listed US$5 per 1,000 requests with US$5 of free credit each month in December 2026, and asks for a payment card.
-2. Local: copy .env.example to .env in this folder and put the key after LISTINGFINDER_BRAVE_API_KEY=
-   Render: open the service, choose Environment, and add LISTINGFINDER_BRAVE_API_KEY.
-3. Restart the app, open Search API at the top, and select Test connection. It sends one request.
+1. Create an account at https://serper.dev and copy the API key.
+2. Local: copy .env.example to .env in this folder and put the key after LISTINGFINDER_SERPER_API_KEY=
+   Render: open the service, choose Environment, and add LISTINGFINDER_SERPER_API_KEY.
+3. Restart the app, open Search API at the top, and select Test connection. It uses one credit.
 
-The key stays on the server. It is never sent to the browser, written to logs or added to reports. Git ignores .env. Brave receives your search terms: locations, industry, products, keywords and competitor names. Search result pages are kept in memory for one hour and are not written to disk.
+One search request returns up to 10 results and normally uses one credit. The app counts credits from Serper's own replies, stops at LISTINGFINDER_SERPER_CREDITS (2,500 by default), and shows what is left. Your Serper dashboard has the exact balance.
+
+To save credits, ListingFinder keeps result pages for 72 hours, so repeating or resuming a search does not pay for them again. It also stops searching once the websites already waiting should reach your target.
+
+The key stays on the server. It is never sent to the browser, written to logs or added to reports. Git ignores .env. Serper receives your search terms: locations, industry, products, keywords and competitor names.
+
+Without a key the app uses free public search engines, which often return nothing or time out. Brave Search is an optional second provider: set LISTINGFINDER_BRAVE_API_KEY and it takes over when Serper is not set or runs out. Brave asks for a payment card.
 
 Moz scores (optional)
 
@@ -70,14 +76,17 @@ Limits you can set
 
 Put these in .env, or in Environment on Render.
 
-- LISTINGFINDER_MONTHLY_REQUESTS: the most Brave requests in a calendar month, 1,000 by default
-- LISTINGFINDER_BRAVE_PRICE_PER_1000: the price used for estimates, 5 by default
-- LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND: the request rate
+- LISTINGFINDER_SERPER_CREDITS: the most Serper credits in total, 2,500 by default
+- LISTINGFINDER_SERPER_PRICE_PER_1000: a price for cost estimates if you buy credits, 0 by default
+- LISTINGFINDER_SERPER_CACHE_HOURS: how long result pages are kept, 72 by default, 0 for off
+- LISTINGFINDER_SERPER_RESULTS: results per request, 10 by default. More than 10 is counted as two credits
+- LISTINGFINDER_SERPER_REQUESTS_PER_SECOND: the request rate, 5 by default
+- LISTINGFINDER_MONTHLY_REQUESTS, LISTINGFINDER_BRAVE_PRICE_PER_1000, LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND: the same limits for Brave
 - LISTINGFINDER_PUBLIC_RUN_REQUESTS: the most requests for one search on a public site
 - LISTINGFINDER_SEARCH_BUDGET, LISTINGFINDER_PAGE_BUDGET, LISTINGFINDER_MAX_SECONDS: ceilings for every search
 - LISTINGFINDER_SATURATION_SEARCHES: unproductive searches before research stops, 16 by default
 
-Usage figures are the app's own count. Your Brave dashboard has the billed amount.
+Usage figures are the app's own count. The provider's dashboard has the exact amount.
 
 AI-assisted discovery is optional and off unless LISTINGFINDER_OPENAI_API_KEY is set. It is billed by OpenAI.
 
@@ -97,7 +106,7 @@ Local data is kept in SQLite files in this folder: research.sqlite3 for research
 
 Render
 
-Deploy render.yaml from the main branch. The service is public, so add a low LISTINGFINDER_PUBLIC_RUN_REQUESTS and LISTINGFINDER_MONTHLY_REQUESTS before you add a paid key. On Render's free plan the disk is cleared when the service restarts, which also resets the app's monthly count, so set a spending limit in the Brave dashboard too. Use DATABASE_URL with PostgreSQL to keep data. The first request after a quiet period takes about a minute. Private hosting can set LISTINGFINDER_PASSWORD.
+Deploy render.yaml from the main branch. The service is public, so visitors use your credits. Keep LISTINGFINDER_PUBLIC_RUN_REQUESTS low. On Render's free plan the disk is cleared when the service restarts, which also resets the app's credit count and saved result pages. If you add Brave, set a spending limit in its dashboard. Use DATABASE_URL with PostgreSQL to keep data. The first request after a quiet period takes about a minute. Private hosting can set LISTINGFINDER_PASSWORD.
 
 Known limits
 

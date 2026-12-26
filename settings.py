@@ -4,7 +4,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 ENV_FILE = Path(__file__).with_name('.env')
-KEYS = ('LISTINGFINDER_BRAVE_API_KEY', 'LISTINGFINDER_BRAVE_PRICE_PER_1000', 'LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND',
+KEYS = ('LISTINGFINDER_SERPER_API_KEY', 'LISTINGFINDER_SERPER_CREDITS', 'LISTINGFINDER_SERPER_PRICE_PER_1000', 'LISTINGFINDER_SERPER_RESULTS',
+        'LISTINGFINDER_SERPER_CACHE_HOURS', 'LISTINGFINDER_SERPER_REQUESTS_PER_SECOND', 'LISTINGFINDER_BRAVE_API_KEY', 'LISTINGFINDER_BRAVE_PRICE_PER_1000', 'LISTINGFINDER_BRAVE_REQUESTS_PER_SECOND',
         'LISTINGFINDER_MONTHLY_REQUESTS', 'LISTINGFINDER_PUBLIC_RUN_REQUESTS',
         'LISTINGFINDER_OPENAI_API_KEY', 'LISTINGFINDER_OPENAI_MODEL',
         'LISTINGFINDER_SEARCH_BUDGET', 'LISTINGFINDER_PAGE_BUDGET', 'LISTINGFINDER_MAX_SECONDS',
@@ -63,9 +64,20 @@ def decimal(name, default):
     return value if 0 <= value < 10_000 else default
 
 
-def price_per_request():
-    """Brave listed US$5 per 1,000 requests in December 2026. Set the variable when the price changes."""
+SERPER, BRAVE = 'Serper Google Search', 'Brave Search API'
+
+
+def price_per_request(provider=BRAVE):
+    """US dollars for one search credit. Serper starts with free credits, so it costs nothing until the owner sets a price.
+    Brave listed US$5 per 1,000 requests in December 2026."""
+    if provider == SERPER:
+        return decimal('LISTINGFINDER_SERPER_PRICE_PER_1000', 0.0) / 1000
     return decimal('LISTINGFINDER_BRAVE_PRICE_PER_1000', 5.0) / 1000
+
+
+def serper_credits():
+    """Credits this app may use in total. The default is the free amount Serper gives a new account once."""
+    return positive('LISTINGFINDER_SERPER_CREDITS', 2500, 100_000_000)
 
 
 def monthly_requests():

@@ -82,6 +82,8 @@ def test_providers_work_independently(monkeypatch):
     assert [item.name for item in configured_providers()] == ['Free web search']
     monkeypatch.setenv('LISTINGFINDER_BRAVE_API_KEY', 'k')
     assert [item.name for item in configured_providers()] == ['Brave Search API', 'Free web search']
+    monkeypatch.setenv('LISTINGFINDER_SERPER_API_KEY', 's')
+    assert [item.name for item in configured_providers()] == ['Serper Google Search', 'Brave Search API', 'Free web search']
 
 
 def test_env_file_and_limits(monkeypatch, tmp_path):

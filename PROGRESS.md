@@ -4,12 +4,15 @@ Updated 2026-12-26. Branch `brave-research-engine`, local commits only.
 
 ## Done
 
-- Research engine: Brave client with free-engine fallback, exact request and cost limits, query planning, adaptation, saturation, roundup discovery, resumable background jobs
+- Search providers: Serper first, Brave optional, free engines as fallback
+- Credit saving: credits read from Serper's replies, a total credit limit, result pages kept 72 hours, related searches and submission links reused, no search while waiting websites should reach the target
+- benchmark.py: seven live benchmarks behind a credit limit
+- Research engine:, exact request and cost limits, query planning, adaptation, saturation, roundup discovery, resumable background jobs
 - 14 research categories, 7 statuses, evidence checks, pricing, Quality Score, saved directories, competitor checks
 - Research screen: website reading, depths and custom limits, live progress, pause, resume, stop, find more, views, filters, notes, shortlist, hide, exports, Search API page
 - 12-sheet Excel report, CSV exports, strict SEO export unchanged
 - Start.bat for Windows, README, .env.example, render.yaml
-- 200 offline tests
+- 226 offline tests
 
 ## Live results with the free engines, 2026-12-26
 
@@ -26,6 +29,7 @@ Audit: 97 of the 205 matches were sampled and judged from their titles, URLs and
 
 ## Not tested yet
 
+- Serper with a real key. Its endpoint and its reply to an invalid key were confirmed on 2026-12-26; result format, credits per page, place names and any query limits on free accounts were tested with made-up replies only
 - Brave with a real key: only mocked responses so far
 - Moz with a real token
 - The new version on Render, and Start.command on a Mac
@@ -33,8 +37,8 @@ Audit: 97 of the 205 matches were sampled and judged from their titles, URLs and
 
 ## Next
 
-1. Add the Brave key and select Test connection on the Search API page.
-2. Run the seven benchmarks after approval: at most 1,000 requests, about US$5 at US$5 per 1,000.
+1. Put the Serper key in .env as LISTINGFINDER_SERPER_API_KEY and select Test connection on the Search API page (1 credit).
+2. After approval, run `python benchmark.py --spend 1000`. The seven benchmarks use at most 1,000 of the 2,500 free credits.
 3. Audit those results and adjust the rules.
 
 ## Known limits

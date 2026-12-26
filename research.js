@@ -55,19 +55,30 @@ $('api-heading').focus();
 $('api-state').textContent='Loading…';
 try{
 const status=await (await fetch('/api-status')).json();
-$('api-state').textContent=status.configured?'Brave Search API key is set.':'No Brave key is set. ListingFinder uses free search engines, which often time out. Add LISTINGFINDER_BRAVE_API_KEY to the .env file, or to Environment on Render, then restart.';
+const [serper,...others]=status.providers;
+$('api-state').textContent=serper.configured?'Serper is set and used first for every search.':status.configured?others.filter(item=>item.configured).map(item=>item.name).join(', ')+' is set. Add LISTINGFINDER_SERPER_API_KEY to use Serper’s free credits first.':
+'No search key is set, so ListingFinder uses free search engines, which often time out. Create a free key at serper.dev, add LISTINGFINDER_SERPER_API_KEY to the .env file or to Environment on Render, then restart.';
 $('api-test').hidden=status.public;
 $('api-test').disabled=!status.configured;
-const items=status.public?[]:[['Requests this month',status.month_requests+' of '+status.month_limit],['Estimated cost this month','$'+status.month_cost.toFixed(2)],['Requests recorded in total',status.total_requests],
-['Estimated cost in total','$'+status.total_cost.toFixed(2)],['Last successful request',status.last_success?new Date(status.last_success).toLocaleString():'None yet'],['Saved directories',status.known.directories],['Moz scores',status.moz?'Connected':'Not set (optional)']];
-showCounts('api-counts',items);
-$('api-errors').replaceChildren(...(status.errors?.length?status.errors.map(item=>make('li',new Date(item.at).toLocaleString()+': '+item.status)):[make('li','None recorded.')]));
-$('api-limits').textContent='Price used for estimates: $'+status.price_per_1000+' per 1,000 requests. Change it with LISTINGFINDER_BRAVE_PRICE_PER_1000. LISTINGFINDER_MONTHLY_REQUESTS sets the most requests this app may send in a month.';
+$('api-providers').replaceChildren(...(status.public?[]:status.providers.map(item=>{
+const box=make('div'),list=make('dl','','counts api-grid');
+list.id='api-'+item.name.split(' ')[0].toLowerCase();
+box.append(make('h2',item.name+(item.configured?'':item===serper?' (not set)':' (optional, not set)')));
+if(!item.configured&&!item.total_requests)return box;
+box.append(list);
+const rows=[[item.renews?'Requests left this month':'Credits left (this app’s count)',item.left+' of '+item.limit],['Credits used in total',item.total_billed],['Requests sent in total',item.total_requests],
+['Estimated cost','$'+item.total_cost.toFixed(2)],['Last successful request',item.last_success?new Date(item.last_success).toLocaleString():'None yet']];
+fillCounts(list,rows);
+if(item.errors.length){const errors=make('ul');errors.append(...item.errors.map(error=>make('li',new Date(error.at).toLocaleString()+': '+error.status)));box.append(make('h3','Recent errors'),errors)}
+return box;
+})));
+showCounts('api-counts',status.public?[]:[['Saved directories',status.known.directories],['Moz scores',status.moz?'Connected':'Not set (optional)']]);
+$('api-limits').textContent='LISTINGFINDER_SERPER_CREDITS sets the most credits this app may use in total. LISTINGFINDER_SERPER_PRICE_PER_1000 adds a cost estimate if you buy credits.';
 }catch{$('api-state').textContent='The API status could not be loaded. Open this page again to retry.'}
 }
 async function testApi(){
 $('api-test').disabled=true;
-$('api-result').textContent='Sending one request to Brave…';
+$('api-result').textContent='Sending one search request…';
 try{
 const result=await (await fetch('/api-test',{method:'POST'})).json();
 await openApi();
@@ -215,7 +226,7 @@ const CUSTOM_LABELS={target:'Target listings',requests:'Search requests',pages:'
 async function loadOptions(){
 options=await (await fetch('/research-options')).json();
 for(const item of options.categories)$('category').add(new Option(item.label,item.id));
-for(const [name,item] of Object.entries(options.modes))$('mode').add(new Option(name[0].toUpperCase()+name.slice(1)+': up to '+item.target+' listings',name));
+for(const [name,item] of Object.entries(options.modes).sort((a,b)=>a[1].target-b[1].target))$('mode').add(new Option(name[0].toUpperCase()+name.slice(1)+': up to '+item.target+' listings',name));
 $('mode').add(new Option('Custom','custom'));
 $('mode').value='deep';
 for(const name of options.industries){
@@ -253,8 +264,8 @@ for(const input of $('custom-fields').querySelectorAll('input'))input.disabled=!
 const limits=custom?customLimits():options.modes[$('mode').value];
 let cost=limits.requests*options.price_per_1000/1000;
 if(limits.cost)cost=Math.min(cost,limits.cost);
-$('budget').replaceChildren(make('b','At most '+limits.requests+' searches'),' · '+limits.pages+' websites checked · '+Math.round(limits.seconds/60)+' minutes'+
-(options.brave?' · about $'+cost.toFixed(2)+' of Brave credit':' · no search cost without a Brave key')+'. It stops earlier when it finds '+limits.target+'.');
+$('budget').replaceChildren(make('b','At most '+limits.requests+(options.provider?' search credits':' searches')),' · '+limits.pages+' websites checked · '+Math.round(limits.seconds/60)+' minutes'+
+(cost?' · about $'+cost.toFixed(2):options.provider?' · uses free credits':' · no search key set')+'. It stops earlier when it finds '+limits.target+'.');
 const chosen=industries();
 $('industry-selection').textContent=chosen.length?chosen.join(', '):$('url').value.trim()?'Detect from website':'Any industry';
 const category=options.categories.find(item=>item.id===$('category').value);
@@ -304,8 +315,9 @@ $('pause').hidden=$('stop').hidden=!busy;
 $('pause').textContent='Pause';
 $('find-more').hidden=busy||!currentRun?.can_continue;
 }
-function showCounts(id,items){
-$(id).replaceChildren(...items.map(([label,value,main])=>{const box=make('div','',main?'main':'');box.append(make('dt',label),make('dd',String(value)));return box}));
+function showCounts(id,items){fillCounts($(id),items)}
+function fillCounts(list,items){
+list.replaceChildren(...items.map(([label,value,main])=>{const box=make('div','',main?'main':'');box.append(make('dt',label),make('dd',String(value)));return box}));
 }
 function duration(seconds){const whole=Math.round(seconds);return whole<60?whole+' s':Math.floor(whole/60)+' min '+whole%60+' s'}
 function showProgress(event){

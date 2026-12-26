@@ -166,10 +166,10 @@ def test_publisher_text_cannot_become_a_formula():
 # Options and status
 def test_options_and_status_work_without_any_key(client):
     options = client.get('/research-options').json
-    assert options['modes']['exhaustive']['requests'] == 400 and len(options['categories']) == 14 and options['brave'] is False
+    assert options['modes']['exhaustive']['requests'] == 400 and len(options['categories']) == 14 and options['provider'] == ''
     status = client.get('/api-status').json
     assert status['configured'] is False and status['moz'] is False and status['database_ok']
-    assert 'No Brave key' in client.post('/api-test').json['message']
+    assert 'LISTINGFINDER_SERPER_API_KEY' in client.post('/api-test').json['message']
 
 
 def test_public_site_limits_spending_and_hides_other_runs(client, monkeypatch):

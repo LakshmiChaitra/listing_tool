@@ -26,7 +26,7 @@ from engine import (BASE, BUSINESS_LISTING, CATS, CITIES, CITY_REGIONS, LIVE, PR
                     SUBMISSION_TYPES, UAE, domain, fetch, reviewed_rows, text)
 from exports import VIEWS, complete_report, csv_file, select, view_file
 from jobs import UNWATCHED_SECONDS, Job, JobStore
-from search_provider import OK, BraveSearch, brave_key
+from search_provider import KEYED, OK, keyed_providers
 from upgrade import authority_sort_key, classify, quality
 from backlinks import UNKNOWN, inspect_backlink, listing_fields
 from pricing import MAX_LINKS, MAX_PAGE_LINKS, antops_free_options, check_price, discover_links
@@ -584,8 +584,9 @@ def analyze_site():
 @app.get('/research-options')
 def research_options():
     """Everything the search form needs, without any key."""
-    key = bool(brave_key())
-    options = {'modes': {}, 'custom': CUSTOM_RANGES, 'brave': key, 'price_per_1000': round(price_per_request() * 1000, 4), 'public': PUBLIC,
+    provider = next(iter(keyed_providers()), None)
+    options = {'modes': {}, 'custom': CUSTOM_RANGES, 'provider': provider.name if provider else '',
+               'price_per_1000': round(price_per_request(provider.name) * 1000, 4) if provider else 0, 'public': PUBLIC,
                'categories': [{'id': name, 'label': item.label, 'note': item.note, 'type': item.submission_type} for name, item in CATEGORIES.items()],
                'industries': [GENERAL, *CATS], 'views': VIEWS}
     for name in MODES:
@@ -595,9 +596,15 @@ def research_options():
 
 @app.get('/api-status')
 def api_status():
-    status = {'configured': bool(brave_key()), 'price_per_1000': round(price_per_request() * 1000, 4), 'moz': bool(moz_settings()[0]), 'public': PUBLIC}
+    """Say which search keys are set, and what has been used. Never returns a key."""
+    ready = {provider.name for provider in keyed_providers()}
+    listed = [{'name': build.name, 'setting': setting, 'configured': build.name in ready, 'price_per_1000': round(price_per_request(build.name) * 1000, 4)}
+              for build, setting in KEYED]
+    status = {'configured': bool(ready), 'moz': bool(moz_settings()[0]), 'public': PUBLIC, 'providers': listed}
     if not PUBLIC:
-        status.update(usage.summary(BraveSearch.name), known=knowledge.summary(), database_ok=storage.integrity())
+        for item in listed:
+            item.update(usage.summary(item['name']))
+        status.update(known=knowledge.summary(), database_ok=storage.integrity())
     return jsonify(status)
 
 
@@ -606,15 +613,22 @@ def api_test():
     """Send one real request, so the user can confirm that the key works."""
     if PUBLIC:
         return jsonify(error='Connection tests are only available in a private installation.'), 403
-    if not brave_key():
-        return jsonify(ok=False, message='No Brave key is set. Add LISTINGFINDER_BRAVE_API_KEY to .env and restart.')
-    # A changing word keeps the test from being answered by an earlier cached result.
-    page = BraveSearch(brave_key()).search(f'business directory {datetime.now().strftime("%A %H %M %S")}', 'Global')
-    messages = {OK: 'Brave Search answered. The key works.', 'empty': 'Brave accepted the key but returned no results for the test.',
-                'key rejected': 'Brave rejected the key. Check that it was copied in full and belongs to the Search plan.',
-                'quota reached': 'The monthly request limit or Brave credit is used up.', 'rate limited': 'Brave is limiting requests. Try again shortly.',
-                'timeout': 'Brave did not answer in time. Try again.'}
-    return jsonify(ok=page.status in (OK, 'empty'), message=messages.get(page.status, 'Brave could not be reached. Try again.'), results=len(page.hits))
+    wanted = (request.get_json(silent=True) or {}).get('provider')
+    provider = next((item for item in keyed_providers() if not wanted or item.name == wanted), None)
+    if not provider:
+        return jsonify(ok=False, message='No key is set for this provider. Add LISTINGFINDER_SERPER_API_KEY to .env and restart.')
+    # A changing word keeps the test from being answered by an earlier saved result.
+    page = provider.search(f'business directory {datetime.now().strftime("%A %H %M %S %f")}', 'Global')
+    name = provider.name
+    messages = {OK: f'{name} answered with {len(page.hits)} results. The key works.', 'empty': f'{name} accepted the key but returned no results for the test.',
+                'key rejected': f'{name} rejected the key. Check that it was copied in full.',
+                'quota reached': f'The credits for {name} are used up, or the limit set in this app is reached.',
+                'rate limited': f'{name} is limiting requests. Try again shortly.', 'timeout': f'{name} did not answer in time. Try again.'}
+    message = messages.get(page.status, f'{name} could not be reached. Try again.')
+    balance = provider.balance() if page.status == OK and hasattr(provider, 'balance') else None
+    if balance is not None:
+        message += f' Your account has {balance:,} credits left.'
+    return jsonify(ok=page.status in (OK, 'empty'), message=message, results=len(page.hits), credits=page.billed, balance=balance)
 
 
 @app.get('/antops-free-options')

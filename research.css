@@ -58,7 +58,6 @@
 .row-actions button[aria-pressed=true]{background:#293e67}
 .pager{display:flex;gap:12px;align-items:center;margin-top:12px}.pager button{padding:7px 12px;background:transparent}
 .api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0}
-#api-errors{padding-left:18px}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid #81b8ff;outline-offset:2px}
 [hidden]{display:none!important}
 @media(max-width:600px){section{padding:16px}.site-row input[type=url]{flex-basis:100%}.counts{grid-template-columns:repeat(2,1fr)}}

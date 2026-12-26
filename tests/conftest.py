@@ -25,7 +25,8 @@ def isolated(tmp_path, monkeypatch):
     search_provider.cache.clear()
     public_web.recent_pages.clear()
     for name in ('SEARCH_BUDGET', 'PAGE_BUDGET', 'MAX_SECONDS', 'BRAVE_API_KEY', 'OPENAI_API_KEY', 'MONTHLY_REQUESTS', 'BRAVE_PRICE_PER_1000',
-                 'SATURATION_SEARCHES', 'PUBLIC_RUN_REQUESTS', 'BRAVE_REQUESTS_PER_SECOND'):
+                 'SATURATION_SEARCHES', 'PUBLIC_RUN_REQUESTS', 'BRAVE_REQUESTS_PER_SECOND', 'SERPER_API_KEY', 'SERPER_CREDITS', 'SERPER_PRICE_PER_1000',
+                 'SERPER_RESULTS', 'SERPER_CACHE_HOURS', 'SERPER_REQUESTS_PER_SECOND'):
         monkeypatch.delenv('LISTINGFINDER_' + name, raising=False)
     monkeypatch.delenv('MOZ_API_TOKEN', raising=False)
     monkeypatch.setattr(server, 'moz_settings', lambda: ('', '50'))

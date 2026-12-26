@@ -181,5 +181,5 @@ CATEGORIES = {
         ('directory', '{place} business directory add your company')),
         note='Directories where a competitor has a public profile. Needs at least one competitor.'),
     BACKLINKS: Category('Public competitor mentions', (),
-        note='Public pages Brave can find that mention or link to a competitor. This is not a full backlink index.'),
+        note='Public pages the search engine can find that mention or link to a competitor. This is not a full backlink index.'),
 }

@@ -14,6 +14,8 @@ services:
       - key: LISTINGFINDER_PUBLIC
         value: "1"
       # Optional. Enter a value in the Render dashboard, or leave it empty.
+      - key: LISTINGFINDER_SERPER_API_KEY
+        sync: false
       - key: LISTINGFINDER_BRAVE_API_KEY
         sync: false
       - key: MOZ_API_TOKEN
