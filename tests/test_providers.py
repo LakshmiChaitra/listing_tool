@@ -103,6 +103,7 @@ def test_temporary_failures_back_off_and_recover(monkeypatch, failure, status):
     provider, calls, waits = brave(monkeypatch, failure, failure, results())
     page = provider.search('x', 'India')
     assert (page.status, page.calls, page.billed) == ('ok', 3, 1)
+    waits = [wait for wait in waits if wait > 0.1]  # leave out the short gaps between requests
     assert waits[1] > waits[0]
     search_provider.cache.clear()
     provider, calls, _ = brave(monkeypatch, *[failure] * 4)

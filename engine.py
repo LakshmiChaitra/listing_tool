@@ -353,12 +353,44 @@ def worldwide(pages, context):
                 or len(set(ANY_COUNTRY.findall(context))) >= 15)
 
 
+PART_OF_WORLD = re.compile(r'\b(?:europe(?:an)?|asian?|middle ?east(?:ern)?|africa[n]?|gcc|gulf|latin america[n]?|caribbean)\b', re.I)
+
+
+def regional_only(pages):
+    """A directory named for one part of the world, or for a few countries, is not a worldwide one."""
+    for page, url in pages:
+        title = page.title.get_text(' ', strip=True) if page.title else ''
+        if re.search(r'\b(?:global|worldwide|international|world)\b', title, re.I):
+            continue
+        label = re.sub(r'(european?|asian?|middleeast|africa)', r' \1 ', extract(url).domain.replace('-', ' '))
+        if PART_OF_WORLD.search(f'{title} {label}') or extract(url).suffix in ('eu', 'asia', 'africa') or 2 <= len(set(NAMED_COUNTRY.findall(title))) <= 8:
+            return True
+    return False
+
+
+def local_only(region, pages):
+    """Name the one city or state a directory is about when the search covers the whole country."""
+    if region not in TERMS['states'] and region != 'USA':
+        return ''
+    places = {name for state, cities in TERMS['states'].get(region, {}).items() for name in (state, *cities)} | set(TERMS['places'].get(region, ()))
+    if region == 'USA':
+        places |= {*CITIES['USA'], *(city for cities in CITIES['USA'].values() for city in cities)}
+    page, url = pages[-1]
+    title = page.title.get_text(' ', strip=True) if page.title else ''
+    label = extract(url).domain.replace('-', '').casefold()
+    if re.search(r'(?<!\w)(?:' + COUNTRY_NAMES.get(region, re.escape(region)) + r')(?!\w)', title, re.I) or region.casefold() in label:
+        return ''
+    # Short names such as "Goa" also occur inside other words of an address.
+    found = {name for name in places if mentions_any([name], title) or len(name) >= 5 and name.casefold().replace(' ', '') in label}
+    return found.pop() if len(found) == 1 else ''
+
+
 def served_locations(regions, pages, context):
     """Map each selected location the page covers to a short reason."""
     served = {}
     for region in regions:
         named = next(filter(None, (single_country(page, url) for page, url in pages)), '')
-        if named and region.rsplit(', ', 1)[-1] != named:
+        if named and region.rsplit(', ', 1)[-1] != named or region == 'Global' and regional_only(pages) or local_only(region, pages):
             continue
         if any('africa' in extract(url).domain for _, url in pages) and region != 'Global' and country_of(region) not in AFRICA:
             continue
@@ -684,9 +716,9 @@ def assess_business(url, regions, brief):
         except RequestException as error:
             problem = problem or unavailable(candidate, error)
             continue
-        if domain(target.url) != domain(final) or INFO_PATH.search(target.path) or target.article and target is page:
+        if domain(target.url) != domain(final) or INFO_PATH.search(target.path) or target.article and target is page and not short_form_page(target, action_path):
             continue
-        if facts.is_profile(target.path):
+        if facts.is_profile(target.path) or not_a_form_page(target):
             continue
         checked.append(target)
         kind = submission_kind(target, action, action_path, linked=candidate in routes, signals=signals)
@@ -735,6 +767,9 @@ def assess_business(url, regions, brief):
     evidence = price['source'] or target.url
     if not served:
         only = single_country(home.soup, home.url)
+        if city := next(filter(None, (local_only(region, [(home.soup, home.url)]) for region in regions)), ''):
+            return result(target.url, UNCONFIRMED, f'This directory is for {city}. It suits a business there, not the whole country.',
+                          pricing=price['status'], evidence=evidence)
         chosen = {country_of(region) for region in regions}
         if only and only not in chosen and 'Global' not in chosen:
             return result(target.url, INELIGIBLE, f'This directory covers {only}, not the selected location.', pricing=price['status'], evidence=evidence)
@@ -769,6 +804,18 @@ def assess_business(url, regions, brief):
 
 
 ROUNDUP_HEADING = re.compile(r'\b(?:\d{2,}\+?|top|best|list of|high[- ](?:da|authority))\b.{0,70}\b(?:sites|directories|websites|platforms|citations|sources|marketplaces|associations)\b', re.I)
+
+
+def short_form_page(page, action_path):
+    """Many WordPress sites mark every page as an article, including their submission form."""
+    parts = page.path.strip('/').split('/')
+    return len(parts) <= 2 and len(parts[-1]) <= 40 and bool(action_path.search(page.path)) \
+        and (has_listing_form(page.soup) or has_account_form(page.soup) or page.scripted)
+
+
+def not_a_form_page(page):
+    """Archive pages and "top 20 sites" articles repeat submission wording without taking submissions."""
+    return bool(re.search(r'/(?:tags?|author|archives?)/|/(?:top|best)-|/\d+-(?:best|top|free)', page.path, re.I) or ROUNDUP_HEADING.search(page.title))
 
 
 def directory_name(home):
@@ -977,21 +1024,40 @@ def assess_content(url, regions, brief):
     return problem or result(final, NO_ROUTE, f'No form for {kind.lower()} was found on this site.')
 
 
+CONTENT_SUBJECT = re.compile(
+    r'\b(?:health\w*|medical|fitness|wellness|yoga|travel|abroad|parent\w*|baby|babies|famil(?:y|ies)|crypto\w*|bitcoin|\w*coin|blockchain|financ\w*|money|invest\w*|insurance|legal|law'
+    r'|home improvement|construction\w*|home (?:and|&) living|homes?|garden\w*|architect\w*|archi\w*|interior|lifestyle|beauty|fashion|food|recipes?|cooking|restaurants?|cyber ?security|cybersecurity\w*'
+    r'|data ?(?:engineer\w*|science)|developers?|programming|software development|photo\w*|slr\w*|educat\w*|schools?|teach\w*|students?|ed ?week|fiction|novelists?|writers helping'
+    r'|gaming|games?|sports?|music|pets?|dogs?|cats?|real estate|property|automotive|cars?|oil|energy|agricultur\w*|weddings?|relationships?|dating|spiritual\w*|hr|human resources|recruit\w*|jobs?|jobicy'
+    r'|manufactur\w*|marketing|advertising|seo)\b', re.I)
+TOPIC_WORDS = re.compile(r'\b(?:topics?|cover(?:s|ing)?|categor(?:y|ies)|niches?|subjects?|(?:articles?|posts?|content|stories|tutorials|guides|writ(?:e|ing)|readers?|insights?) (?:\w+ ){0,4}(?:on|about|around|related to|in|interested|include)|such as|including)\b', re.I)
+TOPIC_PIECE = re.compile(r'\s+(?:\w+ )?(?:articles?|(?:guest |blog )?posts?|content|stories|topics?|guides|tutorials|tips|ideas|insights)\b', re.I)
+READERS = re.compile(r'\b(?:readers|audience) (?:\w+ ){1,3}$', re.I)
+NOT_TOPIC_BEFORE = re.compile(r"\b(?:no|not|never|avoid|without|don.t|isn.t|reject\w*|overly|too)\b[^.!?]{0,40}$|\b(?:our|your|the|for) $", re.I)
+NOT_TOPIC_AFTER = re.compile(r'[ -]?(?:friendly|optimi[sz]\w+|purposes?|copy|material\w*|team|department|speak|pitch\w*|message\w*|manager|guidelines|practices|value|benefits?|best|cookies|emails?|plugin|score|keywords?|rules|title|meta)\b', re.I)
+
+
 def content_fit(brief, page):
     """The contributor page itself must ask for the topic. A menu link or a stray mention is not enough."""
     if brief.submission_type == 'Guest Posting' and brief.industry in CATS:
-        words = '|'.join(re.escape(word) for word in (*brief.specific(), *CATS[brief.industry]))
-        topic = re.compile(rf'(?<!\w)(?:{words})s?(?!\w)', re.I)
+        own = '|'.join(re.escape(word) for word in (*brief.specific(), *CATS[brief.industry]))
+        topic = re.compile(rf'(?<!\w)(?:{own})(?:s|ing|\w*)?(?!\w)', re.I)
         body = page.main_text()
+        headline = f'{page.headings} {re.sub(r"[-_/.]+", " ", page.host + unquote(page.path))}'
+        if topic.search(headline):
+            return f'Covers {brief.industry.lower()}'
+        # "Submit a travel guest post" names the site's subject, whatever its small print mentions.
+        if CONTENT_SUBJECT.search(headline):
+            return ''
         if BROAD_CONTENT.search(body):
             return 'Open to all industries'
-        if topic.search(f'{page.headings} {page.host}'):
-            return f'Covers {brief.industry.lower()}'
-        asked = [match for match in topic.finditer(body)
-                 if not re.search(r"\b(?:no|not|never|avoid|without|don.t)\b[^.!?]{0,30}$", body[max(0, match.start() - 40):match.start()], re.I)]
-        near = re.compile(r'\b(?:topics?|articles?|posts?|readers?|audience|covers?|write|writing|categor(?:y|ies)|niches?|contribut\w+|subjects?)\b', re.I)
-        if any(near.search(body[max(0, match.start() - 120):match.end() + 80]) for match in asked):
-            return f'Asks for {brief.industry.lower()} content'
+        # "SEO-friendly articles" and "no marketing copy" are writing rules, not topics.
+        for match in topic.finditer(body):
+            before, after = body[max(0, match.start() - 90):match.start()], body[match.end():match.end() + 60]
+            if NOT_TOPIC_BEFORE.search(before) or NOT_TOPIC_AFTER.match(after):
+                continue
+            if TOPIC_WORDS.search(before + ' ' + after) or TOPIC_PIECE.match(after) or READERS.search(before):
+                return f'Asks for {brief.industry.lower()} content'
         return ''
     context = page.text
     named = [value for value in brief.specific() if re.search(r'(?<!\w)' + re.escape(value) + r'(?!\w)', context, re.I)]

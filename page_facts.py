@@ -205,7 +205,7 @@ SECTORS = [
     ('aviation', r'aviation|aerospace|airlines?', '', False), ('printing', r'printing|printers', '', False),
     ('furniture', r'furniture|(?:home )?furnishings?|interior design\w*', '', False), ('toys and children', r'toys?|kids|child ?care|nurser(?:y|ies)', '', False),
     ('art and music', r'artists?|galler(?:y|ies)|musicians?|crafts?', '', False), ('water', r'water treatment|pumps?', '', False),
-    ('women-owned businesses', r'women[- ]owned|minority[- ]owned|black[- ]owned|veteran[- ]owned|lgbt\w*', '', False),
+    ('businesses with a particular kind of owner', r'patriot[- ]owned|women[- ]owned|minority[- ]owned|black[- ]owned|veteran[- ]owned|lgbt\w*', '', False),
 ]
 SECTORS = [(name, re.compile(rf'(?<!\w)(?:{terms})(?!\w)', re.I), industry, whole) for name, terms, industry, whole in SECTORS]
 ONLY = re.compile(r'\b(?:(?:exclusively|only|solely|strictly) (?:for|accepts?|lists?|open to)\s+([^.!?]{3,70})|for\s+([^.!?]{3,50}?)\s+only\b)', re.I)
@@ -307,6 +307,8 @@ def editorial_problem(page):
     route = re.search(r'write[-_]?for|guest[-_]?(?:post|author|blog)|contribut|submi|guidelines|pitch', page.path, re.I)
     if SERVICE_SELLER.search(page.headings):
         return 'This page sells guest posting services.'
+    if re.match(r'\d+ (?:\w+ ){0,3}guest post', page.title, re.I):
+        return 'This is an article or list about guest posting, not a publisher asking for contributions.'
     topic = ABOUT_POSTING.search(page.headings)
     if topic and not re.search(r'\bwrite for (?:us|our)\b|guest post(?:ing)? guidelines|contributor guidelines|submission guidelines', page.headings, re.I):
         return 'This is an article or list about guest posting, not a publisher asking for contributions.'

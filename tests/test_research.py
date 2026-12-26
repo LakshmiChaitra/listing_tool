@@ -237,6 +237,7 @@ def test_category_rules_reject_other_kinds_of_site(web, use):
     ('Write for us', 'We accept marketing articles from guest contributors. Email editor@directory.com.', VERIFIED),
     ('Guest post guidelines', 'Submit your article to our editors. Our readers love marketing. Send ideas to editor@directory.com.', VERIFIED),
     ('75 guest posting sites that accept articles', 'Submit your article to our list. We accept marketing. editor@directory.com', INELIGIBLE),
+    ('6 Guest Post Guidelines Template Essentials', 'We accept marketing posts from guest authors on our blog. editor@directory.com', INELIGIBLE),
     ('How to write a guest post pitch', 'Submit your article to blogs. We will teach you marketing. editor@directory.com', INELIGIBLE),
     ('Guest posting services', 'We accept marketing orders. Submit your article. sales@directory.com', INELIGIBLE),
     ('Marketing blog', 'Our blog covers marketing news. editor@directory.com', INELIGIBLE),
@@ -410,6 +411,7 @@ def test_a_directory_without_a_free_tier_is_paid(web, use):
 @pytest.mark.parametrize('extra, outcome', [
     ('<nav><a href="/m">Marketing</a></nav><p>We publish essays about schools.</p>', UNCONFIRMED),
     ('<p>We publish essays about schools. No marketing pitches.</p>', UNCONFIRMED),
+    ('<p>Articles should be SEO friendly and not marketing copy.</p>', UNCONFIRMED), ('<h1>Submit a travel guest post</h1><p>Topics: travel, marketing.</p>', UNCONFIRMED),
     ('<p>Topics: marketing, sales.</p>', VERIFIED), ('<p>We cover all topics.</p>', VERIFIED),
 ])
 def test_guest_posts_must_ask_for_the_topic(web, use, extra, outcome):
@@ -424,3 +426,25 @@ def test_a_placeholder_amount_is_not_a_price(web, use):
     checked = check(web, '<title>Write for us</title><p>We accept marketing articles. Email editor@directory.com. Estimated cost $00,000 no commitment.</p>',
                     url='https://directory.com/write-for-us', submission_type='Guest Posting', category='guest', industries=['Marketing'])
     assert checked['pricing'] == 'Unknown'
+
+
+@pytest.mark.parametrize('regions, title, url, outcome', [
+    (['India'], 'Mumbai Business Directory', 'https://zentro.com/add-business', UNCONFIRMED),
+    (['Mumbai, India'], 'Mumbai Business Directory', 'https://zentro.com/add-business', VERIFIED),
+    (['India'], 'India Business Directory', 'https://zentro.com/add-business', VERIFIED),
+    (['Global'], 'European Business Directory', 'https://zentro.com/add-business', UNCONFIRMED),
+    (['Global'], 'Global Business Directory for Europe and Asia', 'https://zentro.com/add-business', VERIFIED),
+    (['Global'], 'Business Directory', 'https://zentro.com/top-20-business-listing-sites', NO_ROUTE),
+    (['Global'], 'Claim your listing Archives - Directory Blog', 'https://zentro.com/tag/claim-your-listing', NO_ROUTE),
+])
+def test_place_and_page_limits_found_in_live_results(web, use, regions, title, url, outcome):
+    use()
+    checked = check(web, f'<title>{title}</title><p>Add your business. Free business listing for Mumbai, India, and worldwide. India. India. India.</p>{FORM}', url, regions=regions)
+    assert checked['outcome'] == outcome, checked['reason']
+
+
+def test_a_submission_form_marked_as_an_article_still_counts(web, use):
+    use()
+    page = f'<meta property="og:type" content="article"><title>Add listing - Global Business Directory</title><p>Free business listing worldwide.</p>{FORM}'
+    assert check(web, page, 'https://zentro.com/add-listing/')['outcome'] == VERIFIED
+    assert check(web, page, 'https://zentro.com/2024/05/how-to-add-your-business-to-every-directory-in-the-world')['outcome'] != VERIFIED
