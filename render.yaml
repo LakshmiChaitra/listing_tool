@@ -6,7 +6,7 @@ services:
     branch: main
     region: singapore
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 180 server:app
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 16 --timeout 180 server:app
     healthCheckPath: /healthz
     envVars:
       - key: LISTINGFINDER_HOSTED
@@ -16,5 +16,12 @@ services:
       # Optional. Enter a value in the Render dashboard, or leave it empty.
       - key: LISTINGFINDER_BRAVE_API_KEY
         sync: false
+      - key: MOZ_API_TOKEN
+        sync: false
+      # Limits for a public site that anyone can use.
+      - key: LISTINGFINDER_PUBLIC_RUN_REQUESTS
+        value: "30"
+      - key: LISTINGFINDER_MONTHLY_REQUESTS
+        value: "900"
       - key: LISTINGFINDER_OPENAI_API_KEY
         sync: false

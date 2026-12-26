@@ -378,3 +378,49 @@ def test_requests_to_one_host_are_spaced_out(monkeypatch):
     for _ in range(4):
         public_web.take_turn('spaced.example')
     assert time.monotonic() - started >= 0.14
+
+
+# Mistakes found by reading live results
+@pytest.mark.parametrize('title, body, details, reason', [
+    ('Company Registration in Chennai for Your Business', 'Register your company', {}, 'registration'),
+    ('Businesses for sale and investors', 'Add your business', {}, 'whole businesses'),
+    ('Join our Home Furnishings Business directory', 'Add your business', {}, 'furniture'),
+])
+def test_wrong_kinds_of_site_are_rejected(web, use, title, body, details, reason):
+    use()
+    checked = check(web, f'<title>{title}</title><h1>{title}</h1><p>{body} worldwide.</p>{FORM}', 'https://zentro.com/add-business', **details)
+    assert checked['outcome'] == INELIGIBLE and reason in checked['reason'], checked['reason']
+
+
+def test_test_sites_and_other_businesses_pages_are_not_submission_pages(web, use):
+    use()
+    page = f'<title>Add your business - Global Business Directory</title><p>Free business listing worldwide.</p>{FORM}'
+    assert check(web, page)['outcome'] == VERIFIED
+    assert check(web, page, 'https://dev.directory.com/add-business')['outcome'] == INELIGIBLE
+    web.pages.clear()
+    assert check(web, page, 'https://directory.com/listing/kerala/town-221/business-listing/one-shop')['outcome'] != VERIFIED
+
+
+def test_a_directory_without_a_free_tier_is_paid(web, use):
+    use()
+    checked = check(web, f'<title>Add your business - Global Business Directory</title><p>One-time payment. No free submission tier. Basic $19. Businesses worldwide.</p>{FORM}')
+    assert checked['pricing'] == 'Paid'
+
+
+@pytest.mark.parametrize('extra, outcome', [
+    ('<nav><a href="/m">Marketing</a></nav><p>We publish essays about schools.</p>', UNCONFIRMED),
+    ('<p>We publish essays about schools. No marketing pitches.</p>', UNCONFIRMED),
+    ('<p>Topics: marketing, sales.</p>', VERIFIED), ('<p>We cover all topics.</p>', VERIFIED),
+])
+def test_guest_posts_must_ask_for_the_topic(web, use, extra, outcome):
+    use()
+    checked = check(web, f'<title>Write for us</title><h1>Write for us</h1><p>We accept articles from our readers. Email editor@directory.com.</p>{extra}',
+                    url='https://directory.com/write-for-us', submission_type='Guest Posting', category='guest', industries=['Marketing'])
+    assert checked['outcome'] == outcome, checked['reason']
+
+
+def test_a_placeholder_amount_is_not_a_price(web, use):
+    use()
+    checked = check(web, '<title>Write for us</title><p>We accept marketing articles. Email editor@directory.com. Estimated cost $00,000 no commitment.</p>',
+                    url='https://directory.com/write-for-us', submission_type='Guest Posting', category='guest', industries=['Marketing'])
+    assert checked['pricing'] == 'Unknown'

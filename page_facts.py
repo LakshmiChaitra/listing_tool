@@ -50,6 +50,11 @@ class Page:
         """What the site calls itself."""
         return f'{self.title} {self.h1} {self.site_name} {re.sub(r"[-_.]+", " ", self.host)}'
 
+    def main_text(self):
+        """The page text without its menus."""
+        return ' '.join(str(node).strip() for node in self.soup.find_all(string=True)
+                        if node.strip() and not node.find_parent(['nav', 'footer', 'header', 'aside', 'title']))
+
     def links(self):
         for tag in self.soup.find_all('a', href=True):
             try:
@@ -92,6 +97,7 @@ PROFILE_PATH = re.compile(
     r'/(?:listings?|compan(?:y|ies)|business(?:es)?|biz|profiles?|suppliers?|vendors?|stores?|shops?|places?|members?|directory|dir|firma|empresa|entreprise'
     r'|details?|manufacturers?|exporters?|agenc(?:y|ies)|providers?|sellers?|c|b)/[^/?#]{3,}', re.I)
 CATEGORY_PATH = re.compile(r'/(?:categor(?:y|ies)|cat|industr(?:y|ies)|sectors?|locations?|cit(?:y|ies)|browse|directory|services?|tags?|listing-category)/[^/?#]+', re.I)
+LISTING_VERB = re.compile(r'(?:^|[/_-])(?:add|submit|create|new|register|sign-?up|join|claim|post|list-your|list_your|get-?listed|free|how-to|start)(?:[/_.-]|$)', re.I)
 NOT_PROFILE = re.compile(r'/(?:add|submit|create|new|register|login|signup|sign-up|claim|search|page|categor\w*|category|tag|terms|privacy|about|contact|pricing|plans?|faq|help|blog|news)(?:[/?._-]|$)', re.I)
 SEARCH_FIELD = re.compile(r'business|company|what|keyword|supplier|service|looking for|find|near|location|city|where', re.I)
 
@@ -136,8 +142,10 @@ def directory_signals(pages, domain):
 
 FORMATION = re.compile(
     r'\b(?:(?:company|business) (?:formation|incorporation|set ?up)|trade licen[cs]e|incorporat(?:e|ion) (?:your|a|services)|start (?:a|your) (?:company|business) in'
-    r'|(?:llc|gst|vat|tax|ein|trademark|msme|udyam) registration|register (?:a|your) (?:new )?(?:company|business) (?:with|name)|registrar of companies|companies house|business licen[cs]e'
+    r'|(?:llc|gst|vat|tax|ein|trademark|msme|udyam) registration|register (?:a|your) (?:new )?(?:company|business) (?:with|name)|(?:company|business) registration (?:in|services?|online)|registrar of companies|companies house|business licen[cs]e'
     r'|mainland|free ?zone company)\b', re.I)
+BUSINESS_SALE = re.compile(r'\b(?:business(?:es)? for sale|(?:buy|sell) (?:a|your) business|mergers? (?:and|&) acquisitions?|invest in (?:a )?business(?:es)?)\b', re.I)
+TEST_HOST = re.compile(r'(?:^|\.)(?:dev|staging|stage|test|demo|sandbox|uat)\d*\.[\w-]+\.')
 PROCUREMENT = re.compile(r'\b(?:e-?tenders?|tenders?|e-?procurement|procurement|vendor (?:registration|portal|management)|supplier portal|supplier registration portal|bidders?)\b', re.I)
 PARKED = re.compile(r'\b(?:(?:this )?domain (?:name )?(?:is|may be) (?:for sale|available)|buy this domain|domain parking|parked (?:free|domain)'
                     r'|this (?:web)?site is (?:coming soon|under construction)|website coming soon|account (?:has been )?suspended|index of /|welcome to nginx|sedoparking|hugedomains)\b', re.I)
@@ -195,7 +203,7 @@ SECTORS = [
     ('faith communities', r'church(?:es)?|christian|muslim|halal|kosher|jewish', '', False),
     ('security', r'security companies|cyber ?security', '', False), ('mining', r'mining', '', False),
     ('aviation', r'aviation|aerospace|airlines?', '', False), ('printing', r'printing|printers', '', False),
-    ('furniture', r'furniture|interior design\w*', '', False), ('toys and children', r'toys?|kids|child ?care|nurser(?:y|ies)', '', False),
+    ('furniture', r'furniture|(?:home )?furnishings?|interior design\w*', '', False), ('toys and children', r'toys?|kids|child ?care|nurser(?:y|ies)', '', False),
     ('art and music', r'artists?|galler(?:y|ies)|musicians?|crafts?', '', False), ('water', r'water treatment|pumps?', '', False),
     ('women-owned businesses', r'women[- ]owned|minority[- ]owned|black[- ]owned|veteran[- ]owned|lgbt\w*', '', False),
 ]
@@ -249,6 +257,17 @@ def sector_match(sectors, brief):
         if terms.search(vocabulary) and GENERAL not in brief.industries:
             return True, f'Specialises in {name}'
     return False, f'Limited to {names}, which does not match this search.'
+
+
+def named_specialism(page):
+    """A submission page such as "Join our home furnishings business directory" shows a limit the homepage may not."""
+    headline = f'{page.title} | {page.h1}'
+    return [sector for sector in SECTORS if re.search(sector[1].pattern + r' (?:business |company |trade )?director(?:y|ies)\b', headline, re.I)]
+
+
+def is_profile(path):
+    """A deep listing path with no submission wording is one business's page."""
+    return bool(PROFILE_PATH.search(path) and path.strip('/').count('/') >= 3 and not LISTING_VERB.search(path))
 
 
 CONTACT = re.compile(r'[\w.+-]{1,60}@[\w-]{2,60}(?:\.[\w-]{2,20}){1,3}')

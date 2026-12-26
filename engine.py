@@ -120,7 +120,7 @@ PAID = re.compile(
     r'|paid listings only|paid membership required|subscription required', re.I
 )
 NO_FREE_LISTING = re.compile(
-    r'\b(?:no free (?:business |basic )?listings?|listings? (?:are|is) (?:not free|paid only)'
+    r'\b(?:no free (?:business |basic )?listings?|no free (?:submission |listing )?(?:tier|plan|option)|listings? (?:are|is) (?:not free|paid only)'
     r'|only paid (?:business )?listings?|(?:payment|paid plan) required (?:to list|to publish)'
     r'|(?:لا يوجد|لا يتوفر|لا نوفر)\s+(?:أي\s+)?(?:إدراج|إضافة|تسجيل)\s+مجاني)\b', re.I
 )
@@ -318,6 +318,9 @@ HOST_COUNTRIES = {'india': 'India', 'bharat': 'India', 'pakistan': 'Pakistan', '
                   'uae': UAE, 'qatar': 'Qatar', 'usa': 'USA'}
 
 
+AFRICA = {'South Africa', 'Nigeria', 'Kenya', 'Egypt', 'Ghana', 'Ethiopia', 'Tanzania', 'Uganda', 'Morocco', 'Algeria', 'Tunisia', 'Rwanda', 'Zambia', 'Zimbabwe'}
+
+
 def single_country(page, url):
     """A directory named for one country is not a worldwide one, whatever its small print says."""
     headings = ' '.join(tag.get_text(' ', strip=True) for tag in page.select('title, h1'))
@@ -356,6 +359,8 @@ def served_locations(regions, pages, context):
     for region in regions:
         named = next(filter(None, (single_country(page, url) for page, url in pages)), '')
         if named and region.rsplit(', ', 1)[-1] != named:
+            continue
+        if any('africa' in extract(url).domain for _, url in pages) and region != 'Global' and country_of(region) not in AFRICA:
             continue
         if any(matches_market(region, page, url, context) for page, url in pages) and (
                 region == 'Global' or ', ' in region or established(region, pages, context)):
@@ -600,6 +605,10 @@ def category_problem(brief, pages, signals):
     identity = ' '.join(f'{page.identity} {page.description}' for page in pages)
     if facts.FORMATION.search(identity) and not facts.DIRECTORY.search(identity):
         return 'This is a company registration or formation service, not a listing site.'
+    if facts.BUSINESS_SALE.search(identity):
+        return 'This site sells whole businesses. It does not list them for customers.'
+    if facts.TEST_HOST.search(pages[0].host):
+        return 'This is a test copy of a website.'
     host = pages[0].host
     government = bool(re.search(r'(?:^|\.)(?:gov|gouv|gob|nic)(?:\.|$)', host))
     if (facts.PROCUREMENT.search(identity) or government) and not (category.procurement or facts.DIRECTORY.search(identity)):
@@ -677,6 +686,8 @@ def assess_business(url, regions, brief):
             continue
         if domain(target.url) != domain(final) or INFO_PATH.search(target.path) or target.article and target is page:
             continue
+        if facts.is_profile(target.path):
+            continue
         checked.append(target)
         kind = submission_kind(target, action, action_path, linked=candidate in routes, signals=signals)
         if kind and (best is None or kind[0] > best[0]):
@@ -697,6 +708,10 @@ def assess_business(url, regions, brief):
         return problem or result(final, NO_ROUTE, 'No business submission page was found on this site.')
 
     strength, route, account, target = best
+    if not focus and (limited := facts.named_specialism(target)):
+        fits, focus = facts.sector_match(limited, brief)
+        if fits is False:
+            return result(target.url, INELIGIBLE, focus)
     pages = list(dict.fromkeys([target, *pages]))
     extra = []
     pricing_url = next((address for item in pages for address, tag in item.links()
@@ -937,7 +952,7 @@ def assess_content(url, regions, brief):
             problem = result(actual, UNCONFIRMED, 'Submission form found, but it does not confirm the selected location.',
                              pricing=price['status'], evidence=source)
             continue
-        fit = content_fit(brief, context)
+        fit = content_fit(brief, read)
         if not fit:
             problem = result(actual, UNCONFIRMED, f'Submission form found, but {brief.industry.lower()} content is not confirmed.',
                              pricing=price['status'], evidence=source)
@@ -962,8 +977,23 @@ def assess_content(url, regions, brief):
     return problem or result(final, NO_ROUTE, f'No form for {kind.lower()} was found on this site.')
 
 
-def content_fit(brief, context):
-    """Topics matter more than industries for content: look for the user's own terms first."""
+def content_fit(brief, page):
+    """The contributor page itself must ask for the topic. A menu link or a stray mention is not enough."""
+    if brief.submission_type == 'Guest Posting' and brief.industry in CATS:
+        words = '|'.join(re.escape(word) for word in (*brief.specific(), *CATS[brief.industry]))
+        topic = re.compile(rf'(?<!\w)(?:{words})s?(?!\w)', re.I)
+        body = page.main_text()
+        if BROAD_CONTENT.search(body):
+            return 'Open to all industries'
+        if topic.search(f'{page.headings} {page.host}'):
+            return f'Covers {brief.industry.lower()}'
+        asked = [match for match in topic.finditer(body)
+                 if not re.search(r"\b(?:no|not|never|avoid|without|don.t)\b[^.!?]{0,30}$", body[max(0, match.start() - 40):match.start()], re.I)]
+        near = re.compile(r'\b(?:topics?|articles?|posts?|readers?|audience|covers?|write|writing|categor(?:y|ies)|niches?|contribut\w+|subjects?)\b', re.I)
+        if any(near.search(body[max(0, match.start() - 120):match.end() + 80]) for match in asked):
+            return f'Asks for {brief.industry.lower()} content'
+        return ''
+    context = page.text
     named = [value for value in brief.specific() if re.search(r'(?<!\w)' + re.escape(value) + r'(?!\w)', context, re.I)]
     return f'Covers {named[0]}' if named else industry_fit(brief.industries, context, BROAD_CONTENT)
 
@@ -986,7 +1016,7 @@ def content_price(contents, free_pattern):
 
 PAID_CONTENT = re.compile(
     r'\b(?:(?:went|is now|are now) paid|(?:sponsored|paid) (?:posts?|content|articles?) (?:only|(?:start|cost|fee|price|rate)s?)|(?:editing|publishing|publication|placement|admin(?:istration)?|review) (?:fee|charge)s? (?:of|is|applies|apply)'
-    r'|(?:charge|costs?) (?:a |an )?(?:small |nominal |one[- ]time )?(?:fee|\$\s?\d+))\b', re.I)
+    r'|(?:charge|costs?) (?:a |an )?(?:small |nominal |one[- ]time )?(?:fee|\$\s?[1-9]\d*))\b', re.I)
 
 
 def asserted(pattern, contents):

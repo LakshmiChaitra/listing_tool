@@ -25,11 +25,11 @@ const browserHistory = (() => {
     }
 
     function searchKey({url, industry, regions, exclude, existing_sites, submission_type}) {
-        const address = new URL(url.includes('://') ? url : 'https://' + url);
+        const address = url ? new URL(url.includes('://') ? url : 'https://' + url) : {hostname: 'no-website'};
         const type = submission_type || 'Business Listing';
         return 'listingfinder:search:locations-v2:' + JSON.stringify([
             address.hostname.replace(/^www\./, ''), industry, [...regions].sort(),
-            existing_sites?.join('\n') || exclude.trim(), type,
+            existing_sites?.join('\n') || (exclude || '').trim(), type,
         ]);
     }
 
@@ -51,7 +51,7 @@ const browserHistory = (() => {
             // A directory counts once, even when an earlier search saved a different page on it.
             const listed = row['Submission Type'] === 'Business Listing' && current.some(item => item.Website === row.Website);
             if (!merged.has(row.listing_key) && !listed) {
-                merged.set(row.listing_key, {...row, previously_found: true});
+                merged.set(row.listing_key, {...row, previously_found: true, Verification: 'Previously verified'});
             }
         }
         const results = [...merged.values()];

@@ -60,11 +60,13 @@ class Job:
         finally:
             if release:
                 release()
+        # Save first: a viewer who sees the result can then always reopen or continue it.
+        self.final = final
+        save(self)
         with self.changed:
-            self.final, self.active = final, False
+            self.active = False
             self.version += 1
             self.changed.notify_all()
-        save(self)
         log.info('run=%s event=end reason=%s verified=%s requests=%s seconds=%s', self.run.id[:6], self.run.stop_reason,
                  self.run.count(), self.run.calls, self.run.elapsed)
 
