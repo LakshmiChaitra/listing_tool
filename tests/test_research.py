@@ -448,3 +448,12 @@ def test_a_submission_form_marked_as_an_article_still_counts(web, use):
     page = f'<meta property="og:type" content="article"><title>Add listing - Global Business Directory</title><p>Free business listing worldwide.</p>{FORM}'
     assert check(web, page, 'https://zentro.com/add-listing/')['outcome'] == VERIFIED
     assert check(web, page, 'https://zentro.com/2024/05/how-to-add-your-business-to-every-directory-in-the-world')['outcome'] != VERIFIED
+
+
+def test_press_release_services_and_blog_articles_are_rejected(web, use):
+    use()
+    checked = check(web, f'<title>Press release distribution - find companies</title><p>Add your business. Worldwide.</p>{FORM}', 'https://zentro.com/signup')
+    assert checked['outcome'] == INELIGIBLE and 'press release' in checked['reason']
+    article = '<title>Guest blogging in SEO</title><p>Submit your article to our blog. We accept marketing posts. editor@zentro.com</p>'
+    guest = dict(submission_type='Guest Posting', category='guest', industries=['Marketing'])
+    assert check(web, article, 'https://zentro.com/blog/how-guest-blogging-helps', **guest)['outcome'] == INELIGIBLE

@@ -639,6 +639,8 @@ def category_problem(brief, pages, signals):
         return 'This is a company registration or formation service, not a listing site.'
     if facts.BUSINESS_SALE.search(identity):
         return 'This site sells whole businesses. It does not list them for customers.'
+    if facts.PRESS_RELEASE.search(identity) and not re.search(r'\bdirector(?:y|ies)\b', identity, re.I):
+        return 'This is a press release service, not a listing site.'
     if facts.TEST_HOST.search(pages[0].host):
         return 'This is a test copy of a website.'
     host = pages[0].host

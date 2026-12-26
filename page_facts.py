@@ -145,6 +145,7 @@ FORMATION = re.compile(
     r'|(?:llc|gst|vat|tax|ein|trademark|msme|udyam) registration|register (?:a|your) (?:new )?(?:company|business) (?:with|name)|(?:company|business) registration (?:in|services?|online)|registrar of companies|companies house|business licen[cs]e'
     r'|mainland|free ?zone company)\b', re.I)
 BUSINESS_SALE = re.compile(r'\b(?:business(?:es)? for sale|(?:buy|sell) (?:a|your) business|mergers? (?:and|&) acquisitions?|invest in (?:a )?business(?:es)?)\b', re.I)
+PRESS_RELEASE = re.compile(r'\b(?:press release (?:distribution|services?|wire)|newswire|releasewire)\b', re.I)
 TEST_HOST = re.compile(r'(?:^|\.)(?:dev|staging|stage|test|demo|sandbox|uat)\d*\.[\w-]+\.')
 PROCUREMENT = re.compile(r'\b(?:e-?tenders?|tenders?|e-?procurement|procurement|vendor (?:registration|portal|management)|supplier portal|supplier registration portal|bidders?)\b', re.I)
 PARKED = re.compile(r'\b(?:(?:this )?domain (?:name )?(?:is|may be) (?:for sale|available)|buy this domain|domain parking|parked (?:free|domain)'
@@ -309,6 +310,8 @@ def editorial_problem(page):
         return 'This page sells guest posting services.'
     if re.match(r'\d+ (?:\w+ ){0,3}guest post', page.title, re.I):
         return 'This is an article or list about guest posting, not a publisher asking for contributions.'
+    if re.search(r'/(?:how|why|what|when)-[^/]+/?$', page.path, re.I):
+        return 'This is a blog article, not a contributor page.'
     topic = ABOUT_POSTING.search(page.headings)
     if topic and not re.search(r'\bwrite for (?:us|our)\b|guest post(?:ing)? guidelines|contributor guidelines|submission guidelines', page.headings, re.I):
         return 'This is an article or list about guest posting, not a publisher asking for contributions.'
