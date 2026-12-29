@@ -165,7 +165,7 @@ BUSINESS_FIELD = re.compile(
 ACTION_PATH = re.compile(
     r'(?:^|/)(?:add|claim|submit|list|register|signup|sign-up|create|apply|join|get-listed|free-listing|post-new-business)'
     r'(?:[/._-]|$)|(?:business|company|supplier)[_-]?(?:registration|listing|submission|signup|sign-up)'
-    r'|(?:add|submit|free|new|post)-?(?:listing|business|company)|list-?your-?business|(?:^|/)listings?/(?:new|add|create)'
+    r'|(?:add|submit|free|new|post)-?(?:listing|business|company)|list-?your-?business|biz-?listing|grow-your-business|(?:^|/)listings?/(?:new|add|create)'
     r'|eintragen|inscription|registrar|cadastr|aanmelden', re.I
 )
 LOGIN_PATH = re.compile(r'(?:^|/)(?:login|log-in|signin|sign-in|my-account|account|users?|auth|post)(?:[/._-]|$)', re.I)
@@ -252,14 +252,67 @@ EXPLICIT_ACTION = re.compile(
     r'|\bfree (?:business )?listing\b', re.I)
 
 
+SEARCH_FORM = re.compile(r'\bsearch|\bfind\b|\bkeyword|\blooking for\b', re.I)
+CALLBACK_FORM = re.compile(r'\b(?:request (?:a )?call ?back|call me back|enquir(?:e|y)|inquiry|book a demo|request (?:a )?(?:demo|quote))\b', re.I)
+SUBMIT_CONTROL = 'button, input[type="submit"], input[type="button"], input[type="image"]'
+
+
+def form_fields(form):
+    return form.select('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]):not([type="reset"]), textarea, select')
+
+
+def is_search_form(form):
+    """A box such as "Category or business name" looks for listings. It does not take one."""
+    if len(form_fields(form)) > 3:
+        return False
+    if form.get('role') == 'search' or form.select_one('input[type="search"]'):
+        return True
+    own = ' '.join([form.get('action', ''), form.get('id', ''), ' '.join(form.get('class') or []),
+                    *(f"{tag.get_text(' ', strip=True)} {tag.get('value', '')} {tag.get('aria-label', '')}" for tag in form.select(SUBMIT_CONTROL))])
+    return bool(SEARCH_FORM.search(re.sub(r'[_-]+', ' ', own)))
+
+
+def is_callback_form(form):
+    """The button decides: "Request callback" collects a sales lead, not a listing."""
+    return any(CALLBACK_FORM.search(f"{tag.get_text(' ', strip=True)} {tag.get('value', '')}") for tag in form.select(SUBMIT_CONTROL))
+
+
 def has_listing_form(page):
     for form in page.find_all('form'):
-        fields = form.select('input:not([type="hidden"]), textarea, select')
+        if is_search_form(form) or is_callback_form(form):
+            continue
+        fields = form_fields(form)
         labels = [form.get_text(' ', strip=True)]
         labels.extend(field.get(attr, '') for field in fields for attr in ('aria-label', 'placeholder', 'name'))
         if fields and BUSINESS_FIELD.search(re.sub(r'[_-]+', ' ', ' '.join(labels))):
             return True
     return False
+
+
+CATEGORY_SELECT = re.compile(r'categor|industr|sector|business type|type of business|select a service', re.I)
+OPEN_CHOICE = re.compile(r'\b(?:others?|general|miscellaneous|all categories|any)\b', re.I)
+
+
+def category_limit(soup, industries):
+    """Name the choices when a listing form's category list leaves out the chosen industry."""
+    words = [word for name in industries for word in CATS.get(name, ())] + [stem for name in industries for stem in INDUSTRY_STEMS.get(name, ())]
+    if not words:
+        return ''
+    for form in soup.find_all('form'):
+        if is_search_form(form) or is_callback_form(form) or len(form_fields(form)) < 4:
+            continue
+        for select in form.find_all('select'):
+            options = [option.get_text(' ', strip=True) for option in select.find_all('option') if option.get('value') not in (None, '', '0')]
+            label = re.sub(r'[_-]+', ' ', ' '.join([select.get('name', ''), select.get('id', ''), select.get('aria-label', ''),
+                                                    next((option.get_text(' ', strip=True) for option in select.find_all('option')), '')]))
+            # A short, complete list is a limit. Longer lists use too many wordings to judge.
+            if 4 <= len(options) <= 40 and CATEGORY_SELECT.search(label) and not any(
+                    OPEN_CHOICE.search(option) or any(word in option.casefold() for word in words) for option in options):
+                return ', '.join(options[:4])
+    return ''
+
+
+INDUSTRY_STEMS = {'Manufacturing': ('manufactur', 'industr', 'engineer', 'machin', 'metal', 'supplier', 'factory', 'fabricat', 'exporter', 'b2b')}
 
 
 def has_account_form(page):
@@ -717,7 +770,7 @@ def assess_business(url, regions, brief):
         except RequestException as error:
             problem = problem or unavailable(candidate, error)
             continue
-        if domain(target.url) != domain(final) or INFO_PATH.search(target.path) or target.article and target is page and not short_form_page(target, action_path):
+        if domain(target.url) != domain(final) or INFO_PATH.search(target.path) or target.article and not short_form_page(target, action_path):
             continue
         if facts.is_profile(target.path) or not_a_form_page(target):
             continue
@@ -727,6 +780,12 @@ def assess_business(url, regions, brief):
             best = (*kind, target)
         if best and best[0] >= 3:
             break
+        if (best is None or best[0] < 2) and len(candidates) < 8:
+            # A landing page often links or posts to the real form, so follow it one step further.
+            known = {address.rstrip('/') for address in candidates}
+            deeper = [address for address in (*form_targets(target, action_path), *find_routes([target], action, action_path)) if address.rstrip('/') not in known][:2]
+            candidates.extend(deeper)
+            routes.extend(address for address in deeper if address not in routes)
     if best is None:
         contact = next((page for page in pages if CONTACT_ROUTE.search(page.text)), None)
         if contact and len(signals) >= 2:
@@ -741,6 +800,11 @@ def assess_business(url, regions, brief):
         return problem or result(final, NO_ROUTE, 'No business submission page was found on this site.')
 
     strength, route, account, target = best
+    if route in (LANDING, CALLBACK):
+        return result(target.url, UNCONFIRMED, 'This page only collects a callback request.' if route == CALLBACK
+                      else 'The page describes how to list a business, but no form or sign-up page was found.', evidence=target.url)
+    if limited := category_limit(target.soup, brief.industries):
+        return result(target.url, UNCONFIRMED, f'The form has no category for {brief.industry.lower()}. It offers {limited} and similar.', evidence=target.url)
     if not focus and (limited := facts.named_specialism(target)):
         fits, focus = facts.sector_match(limited, brief)
         if fits is False:
@@ -788,8 +852,7 @@ def assess_business(url, regions, brief):
     status = {'Direct submission page': 'Business submission route found; publisher eligibility applies',
               'Publisher account needed': 'Listing requires a publisher account'}.get(route, f'{route}; publisher eligibility applies')
     row = verified_row(target.url, brief.industry, next(iter(served)), BUSINESS_LISTING, served, price, status, fit, route)
-    login = next((address for item in pages for address, tag in item.links() if LOGIN_PATH.search(urlsplit(address).path)
-                  or re.search(r'/(?:sign-?up|register)', address, re.I)), '')
+    login = next((address for item in pages for address, tag in item.links() if ACCOUNT_PAGE.search(urlsplit(address).path)), '')
     row.update({
         'Directory name': directory_name(home), 'Homepage': home.url if len(pages) > 1 or not urlsplit(home.url).path.strip('/') else f'https://{home.host}/',
         'Directory type': directory_type([target, home], brief), 'Registration URL': login if domain(login) == domain(final) else '',
@@ -802,6 +865,22 @@ def assess_business(url, regions, brief):
         'Directory signals': len(signals), 'Route strength': strength,
     })
     return result(target.url, VERIFIED, 'Submission page confirmed', row=row, pricing=price['status'], evidence=row['Evidence URL'])
+
+
+ACCOUNT_PAGE = re.compile(r'(?:^|/)(?:[\w-]*(?:log-?in|sign-?in|sign-?up|regist(?:er|ration))|my-?account|create-account)(?:[/.?]|$)', re.I)
+LANDING, CALLBACK = 'Information page', 'Callback request only'
+
+
+def form_targets(page, action_path):
+    """Same-site addresses a page's own forms lead to, such as a "Sign up" button beside each plan. They are opened, never submitted."""
+    found = []
+    for form in page.soup.find_all('form', action=True):
+        if form_fields(form):
+            continue
+        target = urljoin(page.url, form['action']).split('#', 1)[0]
+        if domain(target) == domain(page.url) and action_path.search(urlsplit(target).path) and target not in found:
+            found.append(target)
+    return found
 
 
 ROUNDUP_HEADING = re.compile(r'\b(?:\d{2,}\+?|top|best|list of|high[- ](?:da|authority))\b.{0,70}\b(?:sites|directories|websites|platforms|citations|sources|marketplaces|associations)\b', re.I)
@@ -827,6 +906,13 @@ def directory_name(home):
     return next((part for part in parts if label.replace('-', '')[:6] in re.sub(r'\W', '', part.casefold())), parts[0] if parts and len(parts[0]) <= 60 else label)[:80]
 
 
+def has_loose_form(soup):
+    """Two or more fields that are not a search or callback box, inside a form or not."""
+    if any(len(form_fields(form)) >= 2 and not is_search_form(form) and not is_callback_form(form) for form in soup.find_all('form')):
+        return True
+    return sum(not field.find_parent('form') and field.get('type') != 'search' for field in form_fields(soup)) >= 3
+
+
 def submission_kind(target, action, action_path, *, linked, signals):
     """Judge how a page takes submissions. Returns (strength, route, account needed) or None."""
     soup = target.soup
@@ -837,13 +923,17 @@ def submission_kind(target, action, action_path, *, linked, signals):
         return 3, 'Direct submission page', False
     if any(OUTSIDE_FORM.match(tag.get('href') or tag.get('src') or '') for tag in soup.select('a[href], iframe[src]')) and action.search(target.headings):
         return 3, 'Linked submission form', False
-    if route and control:
-        return 3, 'Direct submission page', False
-    if linked and has_account_form(soup):
+    if (linked or route) and has_account_form(soup):
         return 2, 'Publisher account needed', True
+    if route and control and has_loose_form(soup):
+        return 3, 'Direct submission page', False
     titled = action.search(target.headings)
     if titled and (linked or route) and len(signals) >= 2:
-        return 2, 'Submission page, form opens in the browser' if target.scripted or not soup.find('form') else 'Direct submission page', False
+        if any(is_callback_form(form) and form_fields(form) for form in soup.find_all('form')):
+            return 1, CALLBACK, False
+        if target.scripted:
+            return 2, 'Submission page, form opens in the browser', False
+        return 1, LANDING, False
     return None
 
 

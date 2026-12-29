@@ -102,7 +102,8 @@ def roundup_links(url, excluded, *, heading=''):
         for cell in tables:
             links.extend(a['href'] for a in cell.select('a[href]:not([download])'))
             links.extend(address.geturl() for _, address in websites_in_text(cell.get_text(' ', strip=True)))
-    elif not heading:
+    # A small table, such as one of metrics, must not hide the list beside it.
+    if len(links) < 10 and not heading:
         links.extend(a['href'] for a in page.select('a[href]:not([download])')
                      if not a.find_parent(['nav', 'footer', 'aside', 'header']))
         # Many roundups print the address without linking it.

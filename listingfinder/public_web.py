@@ -1,13 +1,13 @@
 """Fetch bounded HTTP(S) responses from public addresses only."""
 import http.client
 import ipaddress
+import re
 import socket
 from collections import OrderedDict
 from functools import lru_cache
 from threading import Lock
 from time import monotonic, sleep
-from urllib.robotparser import RobotFileParser
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 from requests import RequestException
 from requests.utils import requote_uri
@@ -20,6 +20,49 @@ AGENT = 'ListingFinder'
 HOST_INTERVAL = 0.4
 LONGEST_CRAWL_DELAY = 6
 CACHE_BYTES, CACHE_SECONDS = 40_000_000, 900
+
+
+class RobotsRules:
+    """Read robots.txt as RFC 9309 describes: groups for one agent are combined, the longest rule wins, and * and $ work.
+    Python's own parser stops at the first rule that matches and skips repeated groups, so it allowed pages publishers had closed."""
+
+    def __init__(self, text):
+        self.groups, self.delays, agents, reading = {}, {}, [], False
+        for line in text.splitlines():
+            name, separator, value = line.partition('#')[0].partition(':')
+            name, value = name.strip().lstrip('\ufeff').lower(), value.strip()
+            if not separator:
+                continue
+            if name == 'user-agent':
+                agents = [*agents, value.lower()] if reading else [value.lower()]
+                reading = True
+                self.groups.setdefault(value.lower(), [])
+                continue
+            if name in ('allow', 'disallow', 'crawl-delay'):
+                reading = False
+            for agent in agents:
+                if name in ('allow', 'disallow') and value:
+                    self.groups[agent].append((name == 'allow', value))
+                elif name == 'crawl-delay':
+                    self.delays.setdefault(agent, value)
+
+    def group(self, agent):
+        return agent.lower() if agent.lower() in self.groups else '*'
+
+    def can_fetch(self, agent, url):
+        page = urlsplit(url)
+        path = unquote(page.path or '/') + (f'?{page.query}' if page.query else '')
+        matched = [(len(rule), allowed) for allowed, rule in self.groups.get(self.group(agent), ()) if self.matches(rule, path)]
+        return max(matched)[1] if matched else True
+
+    def crawl_delay(self, agent):
+        return self.delays.get(self.group(agent))
+
+    @staticmethod
+    def matches(rule, path):
+        ends = rule.endswith('$')
+        pattern = '.*'.join(re.escape(part) for part in re.sub(r'\*+', '*', unquote(rule[:-1] if ends else rule)).split('*'))
+        return bool(re.match(pattern + ('$' if ends else ''), path))
 
 
 class PageUnavailable(RequestException):
@@ -55,9 +98,7 @@ def robots_rules(origin):
         data, _, _ = fetch_document(origin + '/robots.txt')
     except RequestException:
         return None
-    rules = RobotFileParser()
-    rules.parse(data.decode('utf-8', 'replace').splitlines())
-    return rules
+    return RobotsRules(data.decode('utf-8', 'replace'))
 
 
 class RecentPages:

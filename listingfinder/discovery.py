@@ -42,6 +42,7 @@ ROUNDUP_TITLE = re.compile(
     r'\b(?:\d{2,}\+?|top|best|list of|free|high[- ](?:da|authority))\b.{0,70}\b(?:sites|directories|websites|platforms|citations|sources|marketplaces|associations|chambers)\b', re.I)
 CONTENT_SIGNAL = re.compile(r'submi|contribut|write for|guest|publish|upload|post|share|add|create|directory|bookmark|wiki|classified|profile', re.I)
 STRONG_HIT = re.compile(r'\b(?:add|list|submit|register|claim|join)\b.{0,30}\b(?:business|company|listing|supplier|member)|write for us|guidelines|become a', re.I)
+OWN_INVITATION = re.compile(r'\b(?:add|list|submit|register|claim) your (?:business|company|listing)\b', re.I)
 SEARCH_MESSAGES = {
     'industry': 'Searching industry-specific directories', 'niche': 'Searching industry-specific directories',
     'local language': 'Searching in local languages', 'roundup': 'Looking for directory roundup pages', 'competitor': 'Discovering competitor listings',
@@ -339,8 +340,12 @@ class DiscoveryRun:
         if (ROUNDUP_TITLE.search(title) and path.strip('/')) or ROUNDUP_PATH.search(path):
             known = len(self.roundups_seen)
             self.add_roundup(Roundup(url, '', [query.region], 4 - position * 0.1))
+            added = int(len(self.roundups_seen) > known)
+            # "Free Business Listing Sites in India | List Your Business" can be a directory's own submission page.
+            if self.business and ACTION_PATH.search(path) and OWN_INVITATION.search(title) and not INFO_PATH.search(path):
+                return max(added, int(self.enqueue(url, query.region, query.family, 6 - position * 0.1, query=query.text)))
             self.seen.add(self.listing_key(url))
-            return int(len(self.roundups_seen) > known)
+            return added
         context = f'{title} {hit["body"]} {path}'
         relevant = (directory_search_hit(hit) or bool(self.category.accepts and self.category.accepts.search(title))
                     or bool(STRONG_HIT.search(context))) if self.business else CONTENT_SIGNAL.search(context)

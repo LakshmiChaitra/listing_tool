@@ -150,7 +150,7 @@ TEST_HOST = re.compile(r'(?:^|\.)(?:dev|staging|stage|test|demo|sandbox|uat)\d*\
 PROCUREMENT = re.compile(r'\b(?:e-?tenders?|tenders?|e-?procurement|procurement|vendor (?:registration|portal|management)|supplier portal|supplier registration portal|bidders?)\b', re.I)
 PARKED = re.compile(r'\b(?:(?:this )?domain (?:name )?(?:is|may be) (?:for sale|available)|buy this domain|domain parking|parked (?:free|domain)'
                     r'|this (?:web)?site is (?:coming soon|under construction)|website coming soon|account (?:has been )?suspended|index of /|welcome to nginx|sedoparking|hugedomains)\b', re.I)
-CLOSED = re.compile(r'\b(?:(?:not|no longer) accept(?:ing)? (?:new )?(?:listings?|submissions?|businesses|guest posts?|members|contributions?)|submissions? (?:are|is) (?:currently )?(?:closed|paused)'
+CLOSED = re.compile(r'\b(?:(?:not|no longer) accept(?:ing)? (?:new )?(?:listings?|submissions?|businesses|guest posts?|members|contributions?)|(?:submissions?|registrations?|listings?) (?:are|is) (?:currently |now |temporarily )?(?:closed|paused)'
                     r'|(?:has|have) (?:been )?(?:shut|closed) down|(?:directory|site|service) (?:has been |is )?(?:discontinued|retired|closed))\b', re.I)
 YEAR = re.compile(r'(?:©|&copy;|copyright)[^.\d]{0,40}(?:(?:19|20)\d\d\s*[-–—]\s*)?((?:19|20)\d\d)', re.I)
 RECENT = re.compile(rf'\b(?:{date.today().year}|{date.today().year - 1})\b')
@@ -285,7 +285,11 @@ FREE_LIMIT = re.compile(r'[^.!?]{0,60}\b(?:free (?:listing |plan |basic |for )[^
 def statement(pattern, *texts):
     for text in texts:
         if match := pattern.search(text):
-            return clean(match.group(), 240)
+            start = match.start()
+            # A length limit can cut into a word. Start at the next whole one.
+            if start and re.match(r'\w', text[start]) and re.match(r'\w', text[start - 1]):
+                start += re.match(r'\w*\W*', text[start:]).end()
+            return clean(text[start:match.end()], 240)
     return ''
 
 
