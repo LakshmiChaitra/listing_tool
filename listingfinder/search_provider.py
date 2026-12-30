@@ -17,6 +17,7 @@ from ddgs.exceptions import DDGSException, TimeoutException
 
 from listingfinder import storage
 from listingfinder import usage
+from listingfinder.credentials import owner_keys_allowed
 from listingfinder.regional_search import provider_locale
 from listingfinder.settings import BRAVE, SERPER, decimal, positive
 
@@ -118,7 +119,7 @@ class Pace:
         self.limit, self.next, self.lock = None, 0.0, Lock()
 
     def wait(self):
-        rate = max(0.5, decimal(self.setting, self.default))
+        rate = max(0.5, decimal(self.setting, self.default)) if self.setting else self.default
         with self.lock:
             rate = min(rate, self.limit or rate)
             now = monotonic()
@@ -149,21 +150,37 @@ class KeyedSearch:
     ATTEMPTS = 4
     LONGEST_WAIT = 8
     pace = pace
+    DEFAULT_RATE = 10
 
-    def __init__(self, key):
-        self.key = key
+    def __init__(self, key, visitor=False):
+        """A visitor's own key keeps its own pace, and never touches the owner's usage record."""
+        self.key, self.visitor, self.open = key, visitor, True
+        if visitor:
+            self.pace = Pace('', self.DEFAULT_RATE)
+
+    def __repr__(self):
+        return f'<{type(self).__name__}>'
+
+    def close(self):
+        """Let no further request start. A request already sent may still finish."""
+        self.open = False
+
+    def keep(self, result):
+        """Whether to cache a page. From a visitor's key, only pages with results are shared."""
+        return result.status == OK or result.status == EMPTY and not self.visitor
 
     def fetch(self, params, page, permit):
         """Send one search. `permit` is asked before every request, so retries stay inside the budget too."""
         status = ERROR
         for attempt in range(self.ATTEMPTS):
-            if not permit():
+            if not self.open or not permit():
                 return SearchPage(status=status if attempt else NO_BUDGET, calls=attempt * self.credits)
-            if not usage.reserve(self.name, self.credits):
+            if not self.visitor and not usage.reserve(self.name, self.credits):
                 return SearchPage(status=QUOTA, calls=attempt * self.credits)
             self.pace.wait()
             result, delay = self.request(params, page)
-            usage.finish(self.name, result.status, result.billed, self.credits)
+            if not self.visitor:
+                usage.finish(self.name, result.status, result.billed, self.credits)
             result.calls = (attempt + 1) * self.credits
             if delay is None:
                 return result
@@ -201,11 +218,12 @@ class SerperSearch(KeyedSearch):
     ACCOUNT = 'https://google.serper.dev/account'
     LANGUAGES = {'jp': 'ja', 'kr': 'ko', 'zh': 'zh-cn', 'tzh': 'zh-tw'}
     pace = serper_pace
+    DEFAULT_RATE = 5
 
-    def __init__(self, key):
-        super().__init__(key)
+    def __init__(self, key, visitor=False):
+        super().__init__(key, visitor)
         # Google may cap a page at 10 results, so larger pages are only used when the owner asks for them.
-        self.results = max(10, positive('LISTINGFINDER_SERPER_RESULTS', 10, 100))
+        self.results = 10 if visitor else max(10, positive('LISTINGFINDER_SERPER_RESULTS', 10, 100))
         self.credits = 1 if self.results <= 10 else 2
         self.refused_places, self.simple = set(), False
 
@@ -227,7 +245,7 @@ class SerperSearch(KeyedSearch):
         if place and place not in self.refused_places:
             body['location'] = place
         result = self.fetch(body, page, permit)
-        if result.status in (OK, EMPTY):
+        if self.keep(result):
             cache.put(key, result)
             saved_pages.put(key, result)
         return result
@@ -318,7 +336,7 @@ class BraveSearch(KeyedSearch):
         params = {'q': query, 'count': 20, 'offset': page - 1, 'country': country, 'search_lang': language,
                   'result_filter': 'web', 'text_decorations': 'false'}
         result = self.fetch(params, page, permit)
-        if result.status in (OK, EMPTY):
+        if self.keep(result):
             cache.put(key, result)
         return result
 
@@ -331,7 +349,7 @@ class BraveSearch(KeyedSearch):
             return SearchPage(status=TIMEOUT), 0.5
         except requests.RequestException:
             return SearchPage(status=ERROR), 0.5
-        pace.learn(response.headers)
+        self.pace.learn(response.headers)
         data = read_json(response)
         if response.status_code == 200:
             hits = usable_hits((data.get('web') or {}).get('results') or [], 'url')
@@ -383,11 +401,15 @@ class FreeWebSearch:
 KEYED = ((SerperSearch, 'LISTINGFINDER_SERPER_API_KEY'), (BraveSearch, 'LISTINGFINDER_BRAVE_API_KEY'))
 
 
-def keyed_providers():
-    """Providers whose key is set, in the order they are used."""
+def keyed_providers(credentials=None):
+    """Providers whose key is set, in the order they are used. A visitor's Serper key replaces all of the owner's keys."""
+    if credentials and credentials.kind:
+        return [SerperSearch(credentials.serper, visitor=True)]
+    if not owner_keys_allowed():
+        return []
     return [build(key) for build, name in KEYED if (key := os.getenv(name, '').strip())]
 
 
-def configured_providers():
+def configured_providers(credentials=None):
     """Serper first, then Brave when its optional key is set. The free engines stay as a fallback."""
-    return [*keyed_providers(), FreeWebSearch()]
+    return [*keyed_providers(credentials), FreeWebSearch()]

@@ -7,6 +7,7 @@ let rows=[],paidRows=[],pendingRows=[],rejectedRows=[],checkedPages=[],mentions=
 let mode='live',useBrowserHistory=false,searched=false,exportInProgress=false,existingUploadInProgress=false;
 let existingSites=new Set(),confirmedListings=new Set(),activeWebsite='',linkChecks=new Map();
 let activeSearch=null,submissionTab='',currentRun=null,options=null,marks={};
+let scoreMessage='',scoresBusy=false;
 let pricingRows=[],antopsFreeLoaded=false,antopsFreeLoading=false;
 let sort={key:'Quality Score',down:true},page=0,selected=new Set(),opened=new Set();
 const businessLinkExamples={
@@ -25,6 +26,126 @@ return node;
 }
 function saved(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
 function keep(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
+
+// The visitor's own Serper key, and the tokens that let this browser control its runs. Both stay in this browser.
+const KEYS_KEY='listingfinder:own-keys:v1';
+const KEY_PROVIDERS=[
+{id:'serper',name:'Serper',service:'Serper Google Search',header:'X-Serper-Key',note:'Google results.',test:'A test uses 1 credit.',url:'https://serper.dev/api-key'}];
+const KEY_STATUS={saved:'Saved',working:'Working',rejected:'Key rejected',empty:'Out of credits'};
+let own={keys:{},tokens:{}},rememberKeys=false,sentKeys={};
+function readOwn(name){
+try{const value=JSON.parse(window[name].getItem(KEYS_KEY));return value&&typeof value==='object'?{keys:value.keys??{},tokens:value.tokens??{}}:null}catch{return null}
+}
+function dropRetiredKeys(){
+/* Earlier versions could also save Brave and OpenAI keys. Delete them, and keep the Serper key and the run tokens. */
+for(const name of ['localStorage','sessionStorage']){
+const found=readOwn(name);
+if(!found||Object.keys(found.keys).every(id=>id==='serper'))continue;
+const keys=found.keys.serper?{serper:found.keys.serper}:{};
+try{window[name].setItem(KEYS_KEY,JSON.stringify({keys,tokens:found.tokens}))}
+catch{try{window[name].removeItem(KEYS_KEY)}catch{}}
+}
+}
+function loadOwn(){
+dropRetiredKeys();
+const remembered=readOwn('localStorage'),here=readOwn('sessionStorage');
+rememberKeys=!!remembered;
+own={keys:(remembered??here)?.keys??{},tokens:{...own.tokens,...here?.tokens,...remembered?.tokens}};
+}
+function storeOwn(){
+const [use,clear]=rememberKeys?['localStorage','sessionStorage']:['sessionStorage','localStorage'];
+try{window[clear].removeItem(KEYS_KEY)}catch{}
+try{window[use].setItem(KEYS_KEY,JSON.stringify(own));return true}catch{return false}
+}
+function ownKey(id){return own.keys[id]?.key??''}
+function ownSearch(){return !!ownKey('serper')}
+function keyHeaders(ids=KEY_PROVIDERS.map(item=>item.id)){
+const headers={};
+for(const item of KEY_PROVIDERS)if(ids.includes(item.id)&&ownKey(item.id))headers[item.header]=ownKey(item.id);
+if(Object.keys(headers).length&&!window.isSecureContext)throw Object.assign(Error('This page is not on a secure connection, so your key was not sent. Open the site with https.'),{final:true});
+return headers;
+}
+function tokenHeader(id){return own.tokens[id]?{'X-Run-Token':own.tokens[id]}:{}}
+function keepToken(id,token){
+own.tokens=Object.fromEntries([...Object.entries(own.tokens).filter(([name])=>name!==id),[id,token]].slice(-20));
+storeOwn();
+}
+function setKeyStatus(id,status){if(own.keys[id]){own.keys[id].status=status;storeOwn()}}
+function showKeyCard(item){
+const entry=own.keys[item.id],status=$('key-status-'+item.id);
+status.textContent=entry?(KEY_STATUS[entry.status]??'Saved')+' · ends in '+entry.key.slice(-4):'Not set';
+status.dataset.status=entry?.status??'';
+$('key-test-'+item.id).disabled=$('key-remove-'+item.id).disabled=!entry;
+}
+function showKeys(){
+for(const item of KEY_PROVIDERS)showKeyCard(item);
+$('remember-keys').checked=rememberKeys;
+updateBudget();
+}
+function buildKeyCards(){
+$('key-list').replaceChildren(...KEY_PROVIDERS.map(item=>{
+const card=make('div','','key-card'),label=make('label',item.name+' API key'),input=make('input'),row=make('div','','key-row'),actions=make('div','','key-row');
+const status=make('p','Not set','key-status'),result=make('p'),get=make('p');
+input.type='password';input.id='key-'+item.id;input.autocomplete='off';input.spellcheck=false;input.maxLength=320;label.htmlFor=input.id;
+status.id='key-status-'+item.id;result.id='key-result-'+item.id;
+status.setAttribute('role','status');result.setAttribute('role','status');
+const button=(text,action)=>{const node=make('button',text,action==='save'?'':'secondary');node.type='button';node.id='key-'+action+'-'+item.id;node.setAttribute('aria-label',text+' '+item.name+' key');return node};
+const show=button('Show','show'),save=button('Save','save'),test=button('Test','test'),remove=button('Remove','remove');
+const hide=()=>{input.type='password';show.textContent='Show';show.setAttribute('aria-label','Show '+item.name+' key')};
+show.addEventListener('click',()=>{if(input.type==='text'){hide();return}input.type='text';show.textContent='Hide';show.setAttribute('aria-label','Hide '+item.name+' key')});
+save.addEventListener('click',()=>{
+const key=input.value.trim();
+if(!/^[!-~]{10,300}$/.test(key)){result.textContent='Enter the whole key: 10 to 300 letters, digits or symbols, with no spaces.';return}
+own.keys[item.id]={key,status:'saved'};
+input.value='';hide();
+result.textContent=storeOwn()?'':'Your browser blocked storage, so the key works only until you leave this page.';
+showKeys();
+});
+input.addEventListener('keydown',event=>{if(event.key==='Enter')save.click()});
+test.addEventListener('click',()=>testOwnKey(item));
+remove.addEventListener('click',()=>{delete own.keys[item.id];storeOwn();result.textContent='The key was removed from this browser.';showKeys()});
+row.append(input,show);actions.append(save,test,remove);
+get.append(item.test+' ',pricingLink(item.url,'Get a '+item.name+' key'));
+card.append(make('h3',item.name),make('p',item.note),status,label,row,actions,result,get);
+return card;
+}));
+}
+async function testOwnKey(item){
+const key=ownKey(item.id),result=$('key-result-'+item.id);
+$('key-test-'+item.id).disabled=true;
+result.textContent='Testing the key…';
+try{
+const reply=await (await fetch('/api-test',{method:'POST',headers:keyHeaders([item.id])})).json();
+if(ownKey(item.id)!==key)return;
+if(reply.status)setKeyStatus(item.id,reply.status);
+result.textContent=(reply.message??reply.error)+(reply.balance==null?'':' Balance: '+reply.balance.toLocaleString()+' credits.');
+}catch(error){result.textContent=error.final?error.message:'The test could not be sent. Try again.'}
+finally{showKeys()}
+}
+function openKeys(){openApi();$('keys-heading').focus();$('keys-heading').scrollIntoView()}
+function showKeyUsed(limits){
+const line=$('key-used'),most=' Uses at most '+limits.requests+' credits.';
+if(ownSearch())line.replaceChildren(make('b','Using your Serper key.'),most);
+else if(options.provider)line.replaceChildren(make('b','Using the site’s key.'),most);
+else{
+const link=make('button','Add your own Serper key for full results.','text-button');
+link.type='button';link.addEventListener('click',openKeys);
+line.replaceChildren(make('b','Free search, no key.'),' Uses 0 search credits. ',link,' Free search often finds little.');
+}
+}
+function creditsUsed(result){
+if(result.user_keys==='search')return ' This run used '+result.credits_used+' of your search credits.';
+return result.credits_used||options?.provider?' This run used '+result.credits_used+' of the site’s search credits.':'';
+}
+function learnFromRun(result){
+for(const item of KEY_PROVIDERS){
+const seen=result.providers?.[item.service]??{},key=ownKey(item.id);
+if(!key||sentKeys[item.id]!==key)continue;
+if(seen['key rejected'])setKeyStatus(item.id,'rejected');
+else if(seen['quota reached'])setKeyStatus(item.id,'empty');
+}
+showKeys();
+}
 
 // Views of the whole page
 function highlightView(name){
@@ -55,15 +176,15 @@ $('api-heading').focus();
 $('api-state').textContent='Loading…';
 try{
 const status=await (await fetch('/api-status')).json();
-const [serper,...others]=status.providers;
-$('api-state').textContent=serper.configured?'Serper is set and used first for every search.':status.configured?others.filter(item=>item.configured).map(item=>item.name).join(', ')+' is set. Add LISTINGFINDER_SERPER_API_KEY to use Serper’s free credits first.':
+const serper=status.providers[0];
+$('api-state').textContent=status.public||status.require_user_key?(status.configured?'This site has a search key that visitors share, with a small limit for each search. Your own key is used instead when you add one.':'This site has no search key for visitors. Without your own key, it uses free search engines, which often find little.'):serper.configured?'Serper is set and used first for every search.':status.configured?'Another search key is set. Add LISTINGFINDER_SERPER_API_KEY to use Serper’s free credits first.':
 'No search key is set, so ListingFinder uses free search engines, which often time out. Create a free key at serper.dev, add LISTINGFINDER_SERPER_API_KEY to the .env file or to Environment on Render, then restart.';
-$('api-test').hidden=status.public;
-$('api-test').disabled=!status.configured;
-$('api-providers').replaceChildren(...(status.public?[]:status.providers.map(item=>{
+$('api-test').hidden=status.public||status.require_user_key;
+$('api-test').disabled=!serper.configured;
+$('api-providers').replaceChildren(...(status.public?[]:[serper].map(item=>{
 const box=make('div'),list=make('dl','','counts api-grid');
 list.id='api-'+item.name.split(' ')[0].toLowerCase();
-box.append(make('h2',item.name+(item.configured?'':item===serper?' (not set)':' (optional, not set)')));
+box.append(make('h2',item.name+(item.configured?'':' (not set)')));
 if(!item.configured&&!item.total_requests)return box;
 box.append(list);
 const rows=[[item.renews?'Requests left this month':'Credits left (this app’s count)',item.left+' of '+item.limit],['Credits used in total',item.total_billed],['Requests sent in total',item.total_requests],
@@ -88,7 +209,7 @@ finally{$('api-test').disabled=false}
 }
 function pricingLink(url,label){
 const link=document.createElement('a');
-link.href=url;
+if(/^https?:/i.test(url??''))link.href=url;
 link.textContent=label;
 link.target='_blank';
 link.rel='noopener noreferrer';
@@ -261,11 +382,14 @@ if(!options)return;
 const custom=$('mode').value==='custom';
 $('custom-panel').hidden=!custom;
 for(const input of $('custom-fields').querySelectorAll('input'))input.disabled=!custom;
-const limits=custom?customLimits():options.modes[$('mode').value];
-let cost=limits.requests*options.price_per_1000/1000;
+const mine=ownSearch(),most=options.most[mine?'own':'site'],limits=custom?customLimits():(mine?options.own_modes:options.modes)[$('mode').value];
+if(custom)for(const name of ['requests','pages','seconds'])limits[name]=Math.min(limits[name],most[name]);
+showKeyUsed(limits);
+const provider=mine||options.provider;
+let cost=mine?0:limits.requests*options.price_per_1000/1000;
 if(limits.cost)cost=Math.min(cost,limits.cost);
-$('budget').replaceChildren(make('b','At most '+limits.requests+(options.provider?' search credits':' searches')),' · '+limits.pages+' websites checked · '+Math.round(limits.seconds/60)+' minutes'+
-(cost?' · about $'+cost.toFixed(2):options.provider?' · uses free credits':' · no search key set')+'. It stops earlier when it finds '+limits.target+'.');
+$('budget').replaceChildren(make('b','At most '+limits.requests+(provider?' search credits':' searches')),' · '+limits.pages+' websites checked · '+Math.round(limits.seconds/60)+' minutes'+
+(cost?' · about $'+cost.toFixed(2):mine?' · your provider may charge you':options.provider?' · uses free credits':'')+'. It stops earlier when it finds '+limits.target+'.');
 const chosen=industries();
 $('industry-selection').textContent=chosen.length?chosen.join(', '):$('url').value.trim()?'Detect from website':'Any industry';
 const category=options.categories.find(item=>item.id===$('category').value);
@@ -311,10 +435,12 @@ function budgetRequest(){return {mode:$('mode').value,...($('mode').value==='cus
 // Running research
 function setSearching(busy){
 $('go').disabled=busy;
-$('pause').hidden=$('stop').hidden=!busy;
+$('pause').hidden=$('stop').hidden=!busy||!mayControl();
 $('pause').textContent='Pause';
-$('find-more').hidden=busy||!currentRun?.can_continue;
+$('find-more').hidden=busy||!currentRun?.can_continue||!mayControl();
 }
+/* A run on someone's own key can only be changed by the browser that started it. */
+function mayControl(){return !currentRun?.user_keys||!!own.tokens[currentRun.id]}
 function showCounts(id,items){fillCounts($(id),items)}
 function fillCounts(list,items){
 list.replaceChildren(...items.map(([label,value,main])=>{const box=make('div','',main?'main':'');box.append(make('dt',label),make('dd',String(value)));return box}));
@@ -334,7 +460,7 @@ showCounts('counts',[['Live verified',event.verified,true],['Previously verified
 }
 function clearResults(){
 rows=[];paidRows=[];pendingRows=[];rejectedRows=[];checkedPages=[];mentions=[];presence={};
-currentRun=null;searched=false;linkChecks=new Map();selected.clear();opened.clear();page=0;
+currentRun=null;searched=false;scoreMessage='';linkChecks=new Map();selected.clear();opened.clear();page=0;
 $('progress-panel').hidden=$('run-result').hidden=true;
 $('exportstatus').textContent=$('status').textContent='';
 render();
@@ -350,8 +476,8 @@ rows=[...merged.values()];
 async function* readEvents(response){
 if(!response.ok){
 const error=await response.json().catch(()=>null);
-const problem=Error(error?.error||'The research could not start. Check that ListingFinder is running.');
-problem.expired=error?.expired;
+const problem=Error(error?.error||error?.message||'The research could not start. Check that ListingFinder is running.');
+problem.expired=error?.expired;problem.final=response.status===400||response.status===403;
 throw problem;
 }
 const reader=response.body.getReader(),decoder=new TextDecoder();
@@ -377,7 +503,9 @@ let attempts=0,request=open;
 try{
 while(true){
 try{
-for await(const event of readEvents(await request(controller.signal))){
+const response=await request(controller.signal),token=response.headers.get('X-Run-Token');
+for await(const event of readEvents(response)){
+if(token&&event.run_id&&!own.tokens[event.run_id])keepToken(event.run_id,token);
 attempts=0;
 if(event.stage==='complete'){finishRun(event,criteria);return}
 if(event.stage==='failed')throw Object.assign(Error(event.error),{final:true});
@@ -385,6 +513,7 @@ if(event.run_id&&currentRun?.id!==event.run_id){
 currentRun={id:event.run_id,criteria,can_continue:true};
 keep(RUN_KEY,currentRun);
 }
+if(event.run_id&&currentRun.user_keys!==event.user_keys){currentRun.user_keys=event.user_keys;setSearching(true)}
 showProgress(event);
 if(event.rows?.length){mergeRows(event.rows);searched=true;render()}
 }
@@ -394,7 +523,7 @@ if(controller.signal.aborted||error.final||error.expired||!currentRun||currentRu
 $('activity').textContent='Reconnecting to the research…';
 await new Promise(resolve=>setTimeout(resolve,1000*attempts));
 const id=currentRun.id;
-request=signal=>fetch('/runs/'+encodeURIComponent(id)+'/stream',{signal});
+request=signal=>fetch('/runs/'+encodeURIComponent(id)+'/stream',{signal,headers:tokenHeader(id)});
 }
 }
 }catch(error){
@@ -409,18 +538,20 @@ if(activeSearch===controller){activeSearch=null;setSearching(false);render()}
 function finishRun(result,criteria){
 rows=result.rows;pendingRows=result.pending_rows??[];rejectedRows=result.rejected_rows??[];
 paidRows=result.paid_rows??[];checkedPages=result.checked_pages??[];mentions=result.mentions??[];presence=result.presence??{};
-currentRun={id:result.run_id,criteria,can_continue:result.can_continue};
+currentRun={id:result.run_id,criteria,can_continue:result.can_continue,user_keys:result.user_keys};
 keep(RUN_KEY,currentRun);
-searched=true;
+searched=true;scoreMessage=result.authority_notice??'';
 if(useBrowserHistory){
 try{const key=browserHistory.searchKey(criteria);rows=browserHistory.mergeSearch(key,rows);browserHistory.saveSearch(key,rows)}catch{/* Results stay available without browser storage. */}
 }
 showProgress(result);
-$('run-result').textContent=result.message;
+learnFromRun(result);
+$('run-result').textContent=result.message+creditsUsed(result)+(mayControl()?'':' Only the browser that started this research can continue it. You can still export it, or start new research.');
 $('run-result').hidden=false;
-$('status').textContent=['Industry: '+result.category,result.notice,result.authority_notice].filter(Boolean).join(' · ');
+$('status').textContent=['Industry: '+result.category,result.notice].filter(Boolean).join(' · ');
 if(mode==='live'&&!rows.some(isLive)&&result.research_category==='Public competitor mentions')mode='mentions';
 render();
+applyKeptScores();
 loadRecent();
 }
 async function start(more=false){
@@ -444,12 +575,13 @@ body={...criteria,known};
 $('status').textContent='';
 $('run-result').hidden=true;
 showProgress({stage:'searching',activity:more?'Looking for more listings':'Analyzing business requirements',target:1,verified:0,previous:0,pending:0,rejected:0,raw_results:0,unique_candidates:0,repeats:0,pages_checked:0,budget_used:0,budget_left:'…',cost:0,elapsed:0});
-await follow(signal=>fetch('/search?stream=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal}),criteria);
+sentKeys=Object.fromEntries(KEY_PROVIDERS.map(item=>[item.id,ownKey(item.id)]));
+await follow(async signal=>fetch('/search?stream=1',{method:'POST',headers:{'Content-Type':'application/json',...keyHeaders(),...(more?tokenHeader(currentRun.id):{})},body:JSON.stringify(body),signal}),criteria);
 }
 async function control(action){
 if(!currentRun)return;
 try{
-const response=await fetch('/runs/'+encodeURIComponent(currentRun.id)+'/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+const response=await fetch('/runs/'+encodeURIComponent(currentRun.id)+'/control',{method:'POST',headers:{'Content-Type':'application/json',...tokenHeader(currentRun.id)},body:JSON.stringify({action})});
 const result=await response.json();
 if(!response.ok)throw Error(result.error);
 $('pause').textContent=result.state==='pause'?'Resume':'Pause';
@@ -460,7 +592,8 @@ function openRun(id,criteria){
 if(activeSearch)return;
 clearResults();
 currentRun={id,criteria,can_continue:false};
-follow(signal=>fetch('/runs/'+encodeURIComponent(id)+'/stream',{signal}),criteria);
+sentKeys={};
+follow(signal=>fetch('/runs/'+encodeURIComponent(id)+'/stream',{signal,headers:tokenHeader(id)}),criteria);
 }
 async function loadRecent(){
 try{
@@ -570,6 +703,7 @@ $('bulk-save').disabled=$('bulk-hide').disabled=!selected.size;
 $('bulk-hide').textContent=mode==='hidden'?'Show selected again':'Hide selected';
 $('bulk-save').textContent=mode==='shortlist'?'Remove from shortlist':'Shortlist selected';
 $('export').disabled=exportInProgress||!!activeSearch;
+showScores();
 drawTable(visible);
 }
 function drawTable(visible){
@@ -684,7 +818,7 @@ cell.append(value);
 const source=document.createElement('a');
 if(example){
 source.className='backlink-example';
-source.href=example.url;
+if(/^https?:/i.test(example.url??''))source.href=example.url;
 source.target='_blank';
 source.rel='noopener noreferrer';
 source.title='Checked on '+example.checked+'. Link settings may vary by listing.';
@@ -739,6 +873,75 @@ status.textContent=error.message;
 });
 }
 
+// DA, PA and Spam Score
+const SCORES_KEY='listingfinder:scores:v1',MOST_SCORES=5000;
+const SCORE_FIELDS=['DA','PA','Spam score','Metric provider','Metric date','Metric source','PA scope','PA URL','Free confirmed','Eligibility confirmed','Trust review note','Trust evidence URL','Review status'];
+/* A public site does not save imported scores, so this browser keeps them for the table and the exports. */
+let keptScores=saved(SCORES_KEY,[]);
+if(!Array.isArray(keptScores))keptScores=[];
+function scoreKey(row){return row.Website+'|'+row.listing_key}
+function forScores(list){return list.map(row=>Object.fromEntries(['Submission URL','Website','listing_key','Verification',...SCORE_FIELDS].filter(name=>row[name]!=null).map(name=>[name,row[name]])))}
+async function requestScores(path,body){
+let response;
+try{response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+catch{throw Error('ListingFinder could not be reached, so no scores were added. Check that it is running.')}
+const result=await response.json().catch(()=>({}));
+if(!response.ok)throw Error(result.error||'The scores could not be added. Try again.');
+const scored=new Map(result.rows.map(row=>[scoreKey(row),row]));
+for(const row of rows){
+const found=scored.get(scoreKey(row));
+if(found)for(const name of SCORE_FIELDS)if(name in found)row[name]=found[name];
+}
+return result;
+}
+async function changeScores(waiting,work){
+if(scoresBusy)return;
+scoresBusy=true;scoreMessage=waiting;render();
+try{scoreMessage=await work()}
+catch(error){scoreMessage=error.message}
+finally{scoresBusy=false;render()}
+}
+function getMozScores(){
+return changeScores('Asking Moz for scores…',async()=>{
+const result=await requestScores('/authority',{rows:forScores(shown(rows))});
+options.moz=result.moz;
+/* Without a token, showScores() says what is needed. */
+return result.moz?result.message:'';
+});
+}
+function importScores(){
+const file=$('import-file').files[0],checked=$('import-date').value;
+if(!file||!checked)return;
+return changeScores('Importing scores…',async()=>{
+if(file.size>5000000)throw Error('Choose a CSV file up to 5 MB.');
+const result=await requestScores('/import',{rows:forScores(rows),csv:await file.text(),checked_on:checked});
+let note='';
+if(options.public){
+const merged=new Map(keptScores.map(item=>[item.scope+'|'+item.url,item]));
+for(const item of result.scores){
+const key=item.scope+'|'+item.url,earlier=merged.get(key);
+if(!earlier||item.checked>=earlier.checked){merged.delete(key);merged.set(key,item)}
+}
+keptScores=[...merged.values()].slice(-MOST_SCORES);
+note=keep(SCORES_KEY,keptScores)?' They are kept in this browser only.':' Browser storage is full or blocked, so they last until you leave this page.';
+}
+$('import-form').reset();$('import-menu').open=false;
+return result.message+note;
+});
+}
+async function applyKeptScores(){
+if(!options?.public||!keptScores.length||!rows.length)return;
+try{await requestScores('/apply-scores',{rows:forScores(rows),scores:keptScores});render()}
+catch(error){scoreMessage=error.message;render()}
+}
+function showScores(){
+const list=shown(rows),scored=list.filter(row=>scoreValue(row.DA)!=null&&scoreValue(row['Spam score'])!=null).length;
+const count=scored+' of '+list.length+' listings have scores.';
+$('get-moz').hidden=!options||options.public;
+$('get-moz').disabled=$('import-go').disabled=scoresBusy||!rows.length;
+$('score-status').textContent=[scoreMessage,!list.length?'':(!options?.moz&&scored<list.length?'DA and Spam Score need a Moz token or a CSV import. ':'')+count].filter(Boolean).join(' ');
+}
+
 // Exports
 let savedFile=null;
 function deliver(blob,name){
@@ -771,7 +974,7 @@ return 'Exported '+report.included+' new '+(report.included===1?'listing.':'list
 async function researchExport(name,format){
 const all=[...rows,...pendingRows];
 const body={view:name,format:name==='complete'?'xlsx':format,selected:[...selected],hidden:all.filter(row=>mark(row).hidden||isExisting(row)).map(row=>row.Website),
-notes:Object.fromEntries(all.filter(row=>mark(row).note).map(row=>[row.Website,mark(row).note]))};
+notes:Object.fromEntries(all.filter(row=>mark(row).note).map(row=>[row.Website,mark(row).note])),...(options.public&&keptScores.length?{scores:keptScores}:{})};
 if(name==='selected'&&!selected.size)throw Error('Select at least one result first.');
 const response=await requestReport('/runs/'+encodeURIComponent(currentRun.id)+'/report',body);
 const count=Number(response.headers.get('X-Exported-Count'));
@@ -985,6 +1188,13 @@ $('country-status').hidden=false;
 }
 }
 
+$('nav-discovery').addEventListener('click',()=>openSubmissionType());
+$('nav-pricing').addEventListener('click',openPricing);
+$('nav-api').addEventListener('click',openApi);
+$('antops-back').addEventListener('click',openPricing);
+$('open-antops').addEventListener('click',openAntopsFree);
+$('save-existing').addEventListener('click',()=>saveExisting());
+$('remember-keys').addEventListener('change',event=>{rememberKeys=event.target.checked;storeOwn();showKeys()});
 $('research-form').addEventListener('submit',event=>{event.preventDefault();start()});
 $('research-form').addEventListener('input',updateBudget);
 $('research-form').addEventListener('change',event=>{
@@ -996,6 +1206,8 @@ $('pause').addEventListener('click',()=>control($('pause').textContent==='Resume
 $('stop').addEventListener('click',()=>control('stop'));
 $('find-more').addEventListener('click',()=>start(true));
 $('export').addEventListener('click',download);
+$('get-moz').addEventListener('click',getMozScores);
+$('import-form').addEventListener('submit',event=>{event.preventDefault();importScores()});
 $('export-view').addEventListener('change',()=>{$('export-format').disabled=['complete','strict'].includes($('export-view').value);if($('export-format').disabled)$('export-format').value='xlsx'});
 $('copy-links').addEventListener('click',copySubmissionUrls);
 $('bulk-save').addEventListener('click',()=>bulk({saved:mode!=='shortlist'}));
@@ -1019,9 +1231,13 @@ $('other-place').addEventListener('input',updateLocationSelection);
 $('country-search').addEventListener('input',filterCountries);
 $('existing-file').addEventListener('change',addExistingFile);
 window.addEventListener('storage',event=>{
+if(event.storageArea===localStorage&&(event.key===KEYS_KEY||event.key===null)&&(rememberKeys||event.newValue)){loadOwn();showKeys()}
 if(event.key===browserHistory.existingSitesKey||event.key===null){try{existingSites=new Set(browserHistory.existingSites());syncExistingPanel();render()}catch{}}
 });
 marks=saved(MARKS_KEY,{});
+loadOwn();
+buildKeyCards();
+showKeys();
 updateLocationSelection();
 try{
 existingSites=new Set(browserHistory.existingSites());confirmedListings=new Set(browserHistory.reviews());

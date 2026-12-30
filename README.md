@@ -109,9 +109,23 @@ On macOS or Linux, use `.venv/bin/python` instead. Set `LISTINGFINDER_PORT` to u
 
 ## API keys
 
+There are two ways to supply keys. A visitor's own Serper key always replaces the site's keys for that visitor's research.
+
+### Your own Serper key, in the browser
+
+Open **Search API** at the top and use **Your API keys**. Paste a Serper key, select **Save**, then **Test**. A test uses 1 credit.
+
+- The key is forgotten when you close the tab, unless you tick **Remember on this device**. Do not tick it on a shared computer.
+- The line beside **Start research** shows whose key will be used and the most credits the run can use. The result shows the credits it used.
+- With your own key, research uses Serper and then free search. It never uses any of the site's keys, even when yours is rejected or out of credits.
+- **Find more** needs your key again. It also needs the browser that started the research, because that browser holds its control token. Without it you can still view and export the research.
+- Research on your own key stops when it stays paused for 5 minutes on a public site, or 30 minutes on a private one.
+
+### The site's keys
+
 Copy `.env.example` to `.env` and fill in what you use. On Render, add the same names under **Environment**. Restart the app after a change. Never put real keys in `.env.example`, because Git tracks that file.
 
-### Serper (recommended)
+#### Serper (recommended)
 
 Serper returns Google results and is the only key most people need. New accounts get 2,500 free queries without a credit card.
 
@@ -123,10 +137,12 @@ One search returns up to 10 results and normally uses one credit. The app counts
 
 To save credits, result pages are kept for 72 hours, so repeating or resuming a search does not pay for them again. Searching also stops once the websites waiting to be checked should reach your target.
 
-### Other keys (all optional)
+#### Other keys (all optional)
+
+Brave and OpenAI are server settings only. The page does not show them, and research on a visitor's own key never uses them.
 
 - **Brave Search:** set `LISTINGFINDER_BRAVE_API_KEY`. It takes over when Serper is not set or runs out. Brave asks for a payment card.
-- **Moz:** set `MOZ_API_TOKEN` for DA, PA and Spam Score. `MOZ_MONTHLY_ROWS` limits its use. You can import a CSV of scores instead. Without either, the score columns say Unavailable and everything else still works.
+- **Moz:** set `MOZ_API_TOKEN` for DA, PA and Spam Score. `MOZ_MONTHLY_ROWS` limits its use. You can import a CSV of scores instead. See [DA, PA and Spam Score](#da-pa-and-spam-score).
 - **OpenAI:** set `LISTINGFINDER_OPENAI_API_KEY` for AI-assisted discovery. OpenAI bills you for it.
 
 Without any search key the app uses free public search engines, which often return nothing or time out.
@@ -179,6 +195,15 @@ Live verified means checked by rules, not by a person. Open the publisher's page
 
 This is ListingFinder's own score. It does not use DA, PA or Spam Score. **Details** on a row shows the breakdown, the evidence and what is not known.
 
+### DA, PA and Spam Score
+
+These come from Moz, or from a CSV you import. ListingFinder does not estimate them, so without either the columns say Unavailable. The line below the result tools shows how many listings have scores.
+
+- **Get Moz scores** needs `MOZ_API_TOKEN`. It looks up only listings with no DA or with scores older than 30 days, live-verified ones first. Each website uses one Moz row, up to 50 in one lookup. Research on the site's own keys also does one lookup when it finishes.
+- **Import scores (CSV)** reads the file any DA/PA checker exports. It needs column names in the first line: a URL or Domain column, and DA, PA or Spam Score. Enter the date the scores were checked. To get the addresses for a checker, use **Copy submission URLs**.
+- Exports include the scores you fetched or imported.
+- A public site never uses the owner's Moz rows, so it offers only the import. Imported scores are then kept in your browser, not on the server.
+
 ### Link type
 
 To check a specific backlink, open **Details** on a row, choose **Check backlink**, enter your published listing URL and select **Check link**. It looks for a direct link to the website you searched for.
@@ -228,7 +253,8 @@ Put these in `.env`, or under Environment on Render.
 | `LISTINGFINDER_PAGE_BUDGET` | Set by depth | Most websites in any research |
 | `LISTINGFINDER_MAX_SECONDS` | Set by depth | Longest time for any research |
 | `LISTINGFINDER_SATURATION_SEARCHES` | 16 | Unproductive searches before research stops |
-| `LISTINGFINDER_PUBLIC_RUN_REQUESTS` | 100 (30 in `render.yaml`) | Most requests for one search on a public site |
+| `LISTINGFINDER_PUBLIC_RUN_REQUESTS` | 100 (30 in `render.yaml`) | Most requests for one search on a public site. Does not apply to visitors using their own search key |
+| `LISTINGFINDER_REQUIRE_USER_KEY` | Off (1 in `render.yaml`) | 1 stops visitors from using the site's keys. Without their own key they get free search only |
 | `MOZ_MONTHLY_ROWS` | 50 | Most Moz rows in a calendar month |
 
 These are read from the computer's or host's environment, not from `.env`:
@@ -253,6 +279,7 @@ render.yaml                Render deployment
 .env.example               Template for keys and settings
 listingfinder/             Python code
   server.py                Pages and endpoints
+  credentials.py           Visitors' own Serper keys, control tokens and test limits
   jobs.py                  Background research that survives a page refresh
   discovery.py             Runs one research job
   queries.py               Plans the searches
@@ -277,7 +304,10 @@ reports/                   Benchmark and sample reports, kept out of Git
 
 - Local data stays in SQLite files in the main folder, beside `server.py`: `research.sqlite3`, `authority.sqlite3` and `report_history.sqlite3`. Git ignores them and `.env`.
 - Shortlists, notes, hidden websites and backlink checks are kept in your browser.
-- API keys stay on the server. They are never sent to the browser, written to logs or added to reports.
+- The site's keys stay on the server. They are never sent to the browser, written to logs or added to reports.
+- A visitor's own Serper key stays in that visitor's browser. It is sent in a request header only to start research, find more or test the key. The server holds it in memory while the research is active, then clears it. The database only records that the visitor's own key was used, and a hash of the control token.
+- Result pages found with a visitor's key are saved like any others, without the key, so another visitor's identical search may reuse them.
+- A hosted site refuses a visitor's key unless the connection is confirmed as HTTPS.
 - Search providers receive your search terms: locations, industry, products, keywords and competitor names.
 - Saved directories are checked again before they appear as Live verified.
 
@@ -285,10 +315,16 @@ reports/                   Benchmark and sample reports, kept out of Git
 
 Deploy `render.yaml` from the main branch.
 
-- **The service is public by default, so visitors use your credits.** Keep `LISTINGFINDER_PUBLIC_RUN_REQUESTS` low. If you add Brave, set a spending limit in its dashboard.
+- **The service is public by default.** `LISTINGFINDER_REQUIRE_USER_KEY` is 1, so visitors add their own Serper key or get free search only. If you set it to 0, visitors use your credits, so keep `LISTINGFINDER_PUBLIC_RUN_REQUESTS` low. If you add Brave, set a spending limit in its dashboard.
 - For private hosting, remove `LISTINGFINDER_PUBLIC` and set `LISTINGFINDER_PASSWORD`.
 - Render's free plan clears the disk when the service restarts, which also resets the app's credit count and saved result pages. Set `DATABASE_URL` to a PostgreSQL database to keep data.
 - On the free plan, the first request after a quiet period takes about a minute.
+
+After each deployment, check that visitors' keys work:
+
+1. On the live site, open **Search API**, save your own Serper key and select **Test**. It should say Working. If it says the site could not confirm a secure connection, look for `event=insecure-key-refused` in the Render log. It shows the scheme values Render sent.
+2. Start a Quick research. The line beside **Start research** should say "Using your Serper key", and the result should show credits used from your account.
+3. Check in the Serper dashboard of the site's own key that its credit count did not change. Use a different Serper account for step 1, or the two counts will be the same.
 
 ## Tests
 

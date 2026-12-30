@@ -1,6 +1,7 @@
 """Run research in the background, so a browser refresh or a dropped connection does not lose it."""
 import json
 import logging
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Condition, Lock, Thread
@@ -14,8 +15,16 @@ SAVE_SECONDS = 15
 KEEP_DAYS = 30
 # On a public site, stop spending the budget when nobody has watched a job for this long.
 UNWATCHED_SECONDS = 120
+# A paused run keeps the visitor's keys, and a place on a public site, so it may not wait forever.
+PUBLIC_PAUSE_SECONDS, PRIVATE_PAUSE_SECONDS = 300, 1800
 search_pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix='search')
 page_pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix='check')
+
+
+def where(error):
+    """The place in the code an error came from. Its message is left out, because it could contain a key."""
+    steps = traceback.extract_tb(error.__traceback__)
+    return ' < '.join(f'{step.filename.replace(chr(92), "/").rsplit("/", 1)[-1]}:{step.lineno}' for step in reversed(steps[-4:]))
 
 
 class Job:
@@ -28,11 +37,14 @@ class Job:
         self.version, self.changed = 0, Condition()
         self.viewers, self.viewed, self.touched = 0, monotonic(), monotonic()
 
-    def start(self, complete, *, release=None, unwatched=0):
-        """Start working in a thread. `complete` builds the final result."""
+    def start(self, complete, *, release=None, unwatched=0, prepare=None):
+        """Start working in a thread. `complete` builds the final result.
+        `prepare` sets the keys and limits under the lock, so two requests can never mix theirs. It may raise to refuse."""
         with self.changed:
             if self.active:
                 return False
+            if prepare:
+                prepare()
             self.active, self.final, self.latest, self.rows, self.failed = True, None, None, self.run.rows(), ''
             self.run.control = 'run'
             self.viewed = monotonic()
@@ -42,8 +54,9 @@ class Job:
     def work(self, complete, release, unwatched):
         saved = monotonic()
         log.info('run=%s event=start target=%s requests=%s', self.run.id[:6], self.run.target, self.run.limits.requests)
+        updates = self.run.execute(search_pool, page_pool)
         try:
-            for update in self.run.execute(search_pool, page_pool):
+            for update in updates:
                 self.publish(update)
                 self.touched = monotonic()
                 if unwatched and not self.viewers and monotonic() - self.viewed > unwatched:
@@ -55,11 +68,15 @@ class Job:
             final = complete(self.run)
         except Exception as error:
             # Keep what was found. The log gets the kind of error, never keys or page content.
-            log.exception('run=%s event=failed kind=%s', self.run.id[:6], type(error).__name__)
+            log.error('run=%s event=failed kind=%s at=%s', self.run.id[:6], type(error).__name__, where(error))
             self.failed, final = 'The research stopped because of an internal error. Results found so far are kept.', None
         finally:
-            if release:
-                release()
+            try:
+                updates.close()
+                self.run.release_keys()
+            finally:
+                if release:
+                    release()
         # Save first: a viewer who sees the result can then always reopen or continue it.
         self.final = final
         save(self)
@@ -85,11 +102,12 @@ class Job:
             self.run.control = {'pause': 'pause', 'resume': 'run', 'stop': 'stop'}[action]
         return self.run.control
 
-    def events(self):
-        """Yield everything found so far, then live updates, then the final result."""
+    def events(self, watching=True):
+        """Yield everything found so far, then live updates, then the final result.
+        A viewer who is not `watching` does not keep the job alive."""
         sent, version = 0, -1
         with self.changed:
-            self.viewers += 1
+            self.viewers += watching
         try:
             while True:
                 with self.changed:
@@ -108,8 +126,9 @@ class Job:
                 yield dict(update, rows=rows) if rows else update
         finally:
             with self.changed:
-                self.viewers -= 1
-                self.viewed = monotonic()
+                self.viewers -= watching
+                if watching:
+                    self.viewed = monotonic()
 
     def result(self):
         """Wait for the final result."""

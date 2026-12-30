@@ -14,14 +14,15 @@ from listingfinder.ai_discovery import ai_listing_urls, ai_search_enabled
 from listingfinder.brief import Brief
 from listingfinder.categories import BACKLINKS, CATEGORIES
 from listingfinder.competitors import LISTING, confirm_presence
+from listingfinder.credentials import SEARCH
 from listingfinder.engine import (ACCESS_BLOCKED, ACTION_PATH, BLOCKED, BUSINESS_LISTING, ELIGIBLE, GLOBAL_SUBMISSION_TYPES, GONE, INELIGIBLE,
                     INFO_PATH, IRRELEVANT, LIVE, NO_ROUTE, PAID_ONLY, PREVIOUS, REJECTED, UNCLEAR, UNCONFIRMED, UNREACHABLE, UNVERIFIED,
                     VERIFIED, assess, country_of, domain, result)
 from listingfinder.queries import Query, expand, plan_queries, too_similar
 from listingfinder.regional_search import NON_DIRECTORY_HOSTS, ROUNDUP_PATH, directory_roundups, directory_search_hit, roundup_links
 from listingfinder.scoring import assess_quality
-from listingfinder.search_provider import EMPTY, FINAL, NO_BUDGET, OK, RATE_LIMITED, configured_providers
-from listingfinder.settings import Limits, price_per_request, saturation_searches
+from listingfinder.search_provider import EMPTY, FINAL, NO_BUDGET, OK, RATE_LIMITED, KeyedSearch, configured_providers
+from listingfinder.settings import BRAVE, Limits, price_per_request, saturation_searches
 
 CHECK_TIMEOUT = 75
 QUEUE_ENOUGH = 40
@@ -30,6 +31,8 @@ PAUSE_SECONDS = 20
 PAUSES = 2
 MOST_RELATED = 12
 WAVES = 3
+# The longest one request to a search provider can take.
+LAST_REQUEST_SECONDS = 30
 TIMED_OUT = 'timed out'
 STATUS = {VERIFIED: LIVE, UNCONFIRMED: ELIGIBLE, BLOCKED: ACCESS_BLOCKED, UNREACHABLE: UNVERIFIED, TIMED_OUT: UNVERIFIED,
           UNCLEAR: UNVERIFIED, INELIGIBLE: IRRELEVANT, NO_ROUTE: REJECTED, GONE: REJECTED, PAID_ONLY: REJECTED}
@@ -53,6 +56,11 @@ SEARCH_MESSAGES = {
 
 RELATED_DIRECTORY = re.compile(r'\b(?:director(?:y|ies)|yellow pages|listing (?:sites?|websites?|portals?)|(?:business|company|free) listings?|citations?|(?:add|submit|list|register) (?:my |your )?(?:business|company))\b', re.I)
 QUESTION = re.compile(r'^(?:what|how|is|are|which|why|can|do|does|who)\b|\b(?:jobs?|salary|login|pdf|excel|download)\b', re.I)
+
+
+def shown_name(provider):
+    """The page names only Serper and free search. The owner's second provider is a server setting."""
+    return 'Backup search' if provider == BRAVE else provider
 
 
 @dataclass
@@ -92,7 +100,7 @@ class DiscoveryRun:
     SAVED = ('id', 'target', 'step', 'excluded', 'seen', 'closed', 'verified', 'previous', 'others', 'checked', 'duplicates', 'roundup_publishers',
              'attempts', 'family_new', 'family_calls', 'family_verified', 'source_checked', 'source_found', 'region_calls', 'candidate_sites',
              'calls', 'billed', 'spent', 'related_used', 'searches', 'failed_searches', 'pages', 'raw_results', 'repeats', 'elapsed', 'stop_reason', 'wave', 'tried',
-             'titles', 'query_stats', 'presence', 'own_listings', 'mentions', 'session', 'context', 'ai_passes', 'disabled', 'web_candidates')
+             'titles', 'query_stats', 'presence', 'own_listings', 'mentions', 'session', 'context', 'ai_passes', 'disabled', 'web_candidates', 'user_keys', 'control_hash')
 
     def __init__(self, brief, *, excluded=(), reviewed=(), limits=None, listing_key, known=(), providers=None, context=None):
         self.id = token_urlsafe(16)
@@ -108,6 +116,9 @@ class DiscoveryRun:
             ('Global',) if brief.submission_type in GLOBAL_SUBMISSION_TYPES and 'Global' not in brief.regions else ())
         self.step = self.target = self.limits.target
         self.providers = providers if providers is not None else configured_providers()
+        # A visitor's keys, only while the run is active. `user_keys` is the flag that is saved.
+        self.credentials, self.user_keys, self.control_hash, self.sent = None, '', '', set()
+        self.pause_limit = 0  # seconds a paused run may wait, 0 for no limit
         self.paused, self.pauses = {}, defaultdict(int)
         self.disabled, self.misses, self.provider_status = {}, defaultdict(int), defaultdict(lambda: defaultdict(int))
         self.control = 'run'
@@ -132,7 +143,7 @@ class DiscoveryRun:
         self.unsettled = 0.0  # price of paid requests sent and not yet known to be billed
         self.jobs = {}
         self.elapsed, self.stop_reason, self.activity = 0.0, '', 'Analyzing business requirements'
-        self.session = {'calls': 0, 'spent': 0.0, 'pages': 0, 'seconds': 0.0}
+        self.session = {'calls': 0, 'spent': 0.0, 'billed': 0, 'pages': 0, 'seconds': 0.0}
         for row in reviewed:
             self.add_known(row['Submission URL'], row['Search region'], row, 20)
         for item in known:
@@ -140,6 +151,35 @@ class DiscoveryRun:
         if self.business and brief.category in ('general', 'citations', 'industry', 'competitors'):
             for (url, heading), served in directory_roundups(brief.regions, []).items():
                 self.add_roundup(Roundup(url, heading, served, 5))
+
+    # The visitor's own keys
+    def use_keys(self, credentials):
+        """Take a visitor's keys for this session. release_keys() drops them when the work ends."""
+        self.credentials, self.user_keys = credentials, credentials.kind
+        self.providers = configured_providers(credentials)
+        # An earlier key may have been rejected or used up. This one deserves a fresh start.
+        self.disabled = {name: status for name, status in self.disabled.items() if status not in FINAL}
+        for statuses in self.provider_status.values():
+            for status in FINAL:
+                statuses.pop(status, None)
+        # AI discovery needs the owner's OpenAI key, which a visitor's run must not use.
+        self.ai_passes, self.ai_failed = 2, False
+
+    def release_keys(self):
+        """Forget the visitor's keys, and everything that refers to them, once no request is under way."""
+        if not self.user_keys:
+            return
+        keyed = [item for item in self.providers if isinstance(item, KeyedSearch)]
+        for item in keyed:
+            item.close()
+        try:
+            wait(self.sent, timeout=LAST_REQUEST_SECONDS)
+        finally:
+            for item in keyed:
+                item.key = ''
+            if self.credentials:
+                self.credentials.clear()
+            self.credentials, self.providers, self.jobs, self.sent = None, [], {}, set()
 
     # Identity and intake
     def identity(self, row):
@@ -236,6 +276,7 @@ class DiscoveryRun:
             price = self.price(provider)
             self.unsettled = max(0.0, self.unsettled - page.calls * price)
             self.billed += page.billed
+            self.session['billed'] = self.session.get('billed', 0) + page.billed
             self.spent += page.billed * price
             self.session['spent'] = self.session.get('spent', 0) + page.billed * price
 
@@ -550,7 +591,8 @@ class DiscoveryRun:
                     or self.queries and self.searchable())
 
     def searchable(self):
-        return bool(self.provider() or {'not responding', RATE_LIMITED} & set(self.disabled.values()))
+        # A visitor sends the keys again for Find more, so a rejected or used up key can be replaced.
+        return bool(self.user_keys or self.provider() or {'not responding', RATE_LIMITED} & set(self.disabled.values()))
 
     def progress(self, stage='checking'):
         rejected = len(self.others) - self.pending_total()
@@ -559,7 +601,7 @@ class DiscoveryRun:
                 'rejected': rejected, 'searches': self.searches, 'provider_calls': self.calls, 'pages_checked': self.pages,
                 'raw_results': self.raw_results, 'unique_candidates': len(self.candidate_sites), 'repeats': self.repeats, 'queued': len(self.queue),
                 'budget_used': self.session['calls'], 'budget_left': max(0, self.limits.requests - self.session['calls']),
-                'cost': self.cost(), 'elapsed': round(self.elapsed, 1), 'state': self.control, 'stop_reason': self.stop_reason}
+                'user_keys': self.user_keys, 'credits_used': self.session.get('billed', 0), 'cost': self.cost(), 'elapsed': round(self.elapsed, 1), 'state': self.control, 'stop_reason': self.stop_reason}
 
     def exclude(self, domains):
         self.excluded.update(domains)
@@ -570,7 +612,7 @@ class DiscoveryRun:
         """Give Find more a fresh budget and, when the target was reached, a higher target."""
         if self.count() >= self.target:
             self.target = self.count() + self.step
-        self.session = {'calls': 0, 'spent': 0.0, 'pages': 0, 'seconds': 0.0}
+        self.session = {'calls': 0, 'spent': 0.0, 'billed': 0, 'pages': 0, 'seconds': 0.0}
         self.recover()
         self.recent.clear()
         if self.stop_reason == 'saturated' and self.wave >= WAVES:
@@ -593,6 +635,7 @@ class DiscoveryRun:
         reason = {'target': '', 'searches': f'Search budget reached ({self.limits.requests} requests).', 'cost': f'Cost limit reached (${self.limits.cost:.2f}).',
                   'pages': f'Website check budget reached ({self.limits.pages} checks).', 'time': f'Time limit reached ({round(self.limits.seconds / 60, 1):g} minutes).',
                   'exhausted': 'Every planned search and source was used.', 'stopped': 'You stopped the research.',
+                  'paused': f'The research was paused for more than {round(self.pause_limit / 60, 1):g} minutes, so it was stopped and your keys were cleared.',
                   'saturated': f'The last {self.recent.maxlen} searches across different strategies found almost nothing new.',
                   'provider': self.provider_reason()}.get(self.stop_reason, '')
         waiting, before = self.pending_total(), len(self.previous)
@@ -610,9 +653,10 @@ class DiscoveryRun:
         notes = []
         for name, status in self.disabled.items():
             following = self.provider()
-            notes.append(f'{name}: {status}.' + (f' Continued with {following.name}.' if following else ''))
+            own = 'Your key for ' if self.user_keys == SEARCH and status in FINAL else ''
+            notes.append(f'{own}{shown_name(name)}: {status}.' + (f' Continued with {shown_name(following.name)}.' if following else ''))
         if self.ai_failed:
-            notes.append('An AI search pass was unavailable.')
+            notes.append('An extra discovery pass was unavailable.')
         return ' '.join(notes)
 
     def statistics(self):
@@ -637,7 +681,7 @@ class DiscoveryRun:
         limits, jobs = self.limits, {}
         self.jobs = jobs
         self.stop_reason = ''
-        last = clock()
+        last, held = clock(), None
         yield self.progress('searching')
 
         def running(kind):
@@ -647,10 +691,15 @@ class DiscoveryRun:
                 now = clock()
                 if self.control == 'pause' and not jobs:
                     last = now
+                    held = now if held is None else held
+                    if self.pause_limit and now - held >= self.pause_limit:
+                        self.stop_reason, self.control = 'paused', 'stop'
+                        break
                     self.activity = 'Paused'
                     yield self.progress('paused')
                     sleep(0.25)
                     continue
+                held = None
                 self.elapsed += now - last
                 self.session['seconds'] += now - last
                 last = now
@@ -786,6 +835,7 @@ class DiscoveryRun:
                 self.presence_queue.append(item)
             elif kind == 'ai':
                 self.ai_passes -= 1
+        self.sent = {future for future, (kind, _, _) in jobs.items() if kind == 'search' and not future.done()}
         jobs.clear()
         self.unsettled = 0.0
 
@@ -834,8 +884,12 @@ class DiscoveryRun:
 
     @classmethod
     def restore(cls, state, listing_key):
-        run = cls(Brief(**state['brief']), limits=Limits(**state['limits']), listing_key=listing_key)
+        # A run that used a visitor's keys gets no provider until those keys are sent again, so it cannot use the owner's.
+        own = {'providers': []} if state['fields'].get('user_keys') else {}
+        run = cls(Brief(**state['brief']), limits=Limits(**state['limits']), listing_key=listing_key, **own)
         for name, value in state['fields'].items():
+            if name not in cls.SAVED:
+                continue  # Saved by a version that kept more.
             current = getattr(run, name)
             if isinstance(current, set):
                 value = set(value)

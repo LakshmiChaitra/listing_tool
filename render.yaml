@@ -13,6 +13,9 @@ services:
         value: "1"
       - key: LISTINGFINDER_PUBLIC
         value: "1"
+      # Visitors use their own keys, so nobody can spend the credits of the keys below.
+      - key: LISTINGFINDER_REQUIRE_USER_KEY
+        value: "1"
       # Optional. Enter a value in the Render dashboard, or leave it empty.
       - key: LISTINGFINDER_SERPER_API_KEY
         sync: false

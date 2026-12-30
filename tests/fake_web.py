@@ -67,7 +67,7 @@ def install(web, providers):
     public_web.robots_rules.cache_clear()
     public_web.recent_pages.clear()
     patches = [patch.object(public_web, 'fetch_document', web.fetch), patch.object(pricing, 'fetch_document', web.fetch),
-               patch.object(discovery, 'configured_providers', lambda: list(providers)),
+               patch.object(discovery, 'configured_providers', lambda credentials=None: list(providers)),
                patch.object(discovery, 'ai_search_enabled', lambda: False)]
     for item in patches:
         item.start()

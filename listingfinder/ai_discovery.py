@@ -1,29 +1,50 @@
 """Optional LLM web search. Every suggested URL still goes through the usual listing verifier."""
 import os
-from functools import lru_cache
+from collections import OrderedDict
+from threading import Lock
 from time import time
 from urllib.parse import urlsplit
 
 import requests
 
 from listingfinder.backlinks import publisher
+from listingfinder.credentials import owner_keys_allowed
 from listingfinder.regional_search import LOCALES
 
 
+ANSWERS = 128
+_answers, _lock = OrderedDict(), Lock()
+
+
+def openai_key():
+    """The owner's key, unless visitors have to bring their own. Research on a visitor's key never uses it."""
+    return os.getenv('LISTINGFINDER_OPENAI_API_KEY', '').strip() if owner_keys_allowed() else ''
+
+
 def ai_search_enabled():
-    return bool(os.getenv('LISTINGFINDER_OPENAI_API_KEY'))
+    return bool(openai_key())
 
 
 def ai_listing_urls(regions, industry, submission_type, *, deeper=False, known_sites=()):
-    return cached_urls(tuple(regions), industry, submission_type, deeper, tuple(sorted(set(known_sites)))[:40],
-                       int(time() // 900))
-
-
-@lru_cache(maxsize=128)
-def cached_urls(regions, industry, submission_type, deeper, known_sites, cache_window):
-    key = os.getenv('LISTINGFINDER_OPENAI_API_KEY')
+    key = openai_key()
     if not key:
         return ()
+    # The key is not part of the question, and only real answers are remembered.
+    question = (tuple(regions), industry, submission_type, deeper, tuple(sorted(set(known_sites)))[:40])
+    name = (*question, int(time() // 900))
+    with _lock:
+        if name in _answers:
+            return _answers[name]
+    urls = ask(key, *question)
+    if urls:
+        with _lock:
+            _answers[name] = urls
+            while len(_answers) > ANSWERS:
+                _answers.popitem(last=False)
+    return urls
+
+
+def ask(key, regions, industry, submission_type, deeper, known_sites):
     tool = {'type': 'web_search'}
     if len(regions) == 1:
         city, *areas = regions[0].split(', ')

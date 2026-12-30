@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from flask import Flask, Response, g, request, jsonify, send_file, stream_with_context
 from requests import RequestException
-from listingfinder.authority import attach, fill, homepage_url, host_key, import_csv, moz_settings, page_url
+from listingfinder.authority import BROWSER_SCORES, FIELDS, attach, browser_scores, fill, homepage_url, host_key, import_csv, moz_settings, page_url
 from listingfinder.database import connect as database_connect
 from listingfinder import knowledge
 from listingfinder import storage
@@ -21,12 +21,14 @@ from listingfinder import usage
 from listingfinder.brief import GENERAL, PRICES, TERMS, Brief, phrases
 from listingfinder.business_profile import analyze
 from listingfinder.categories import CATEGORIES, COMPETITORS, BACKLINKS
+from listingfinder.credentials import (RETIRED, SEARCH, TOKEN_HEADER, TestLimit, carries_keys, new_token, owner_keys_allowed, read_keys,
+                                       token_matches)
 from listingfinder.discovery import DiscoveryRun
 from listingfinder.engine import (BUSINESS_LISTING, CATS, CITIES, CITY_REGIONS, LIVE, PRICE_INVITATION, PRICE_MEMBERSHIP, PRICE_PAID,
                     SUBMISSION_TYPES, UAE, domain, fetch, reviewed_rows, text)
 from listingfinder.exports import VIEWS, complete_report, csv_file, select, view_file
-from listingfinder.jobs import UNWATCHED_SECONDS, Job, JobStore
-from listingfinder.search_provider import KEYED, OK, keyed_providers
+from listingfinder.jobs import PRIVATE_PAUSE_SECONDS, PUBLIC_PAUSE_SECONDS, UNWATCHED_SECONDS, Job, JobStore, where
+from listingfinder.search_provider import DENIED, EMPTY, KEYED, OK, QUOTA, RATE_LIMITED, TIMEOUT, keyed_providers
 from listingfinder.upgrade import authority_sort_key, classify, quality
 from listingfinder.backlinks import UNKNOWN, inspect_backlink, listing_fields
 from listingfinder.paths import DATA, ROOT, WEB
@@ -53,6 +55,10 @@ public_network_slots = BoundedSemaphore(2)
 # Searches run for minutes, so they have their own slots and leave the link checker available.
 public_search_slots = BoundedSemaphore(2)
 public_page_pool = ThreadPoolExecutor(max_workers=16)
+test_limit = TestLimit()
+# The page has no inline scripts or styles, so injected markup cannot run and read the keys a visitor saved.
+CONTENT_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; "
+                  "base-uri 'none'; frame-ancestors 'none'")
 EXPORT_HISTORY = ROOT / 'report_history.sqlite3'
 COUNTRIES = json.loads((DATA / 'locations.json').read_text(encoding='utf-8'))
 US_STATES = json.loads((DATA / 'us_states.json').read_text(encoding='utf-8'))
@@ -127,6 +133,15 @@ def research_styles():
     return send_file(WEB / 'research.css')
 
 
+@app.after_request
+def protect_response(response):
+    response.headers['Content-Security-Policy'] = CONTENT_POLICY
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    if carries_keys(request):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.before_request
 def require_password():
     if not HOSTED or PUBLIC or request.endpoint == 'health':
@@ -142,7 +157,7 @@ def require_password():
 @app.before_request
 def reserve_public_network_slot():
     if PUBLIC and request.endpoint in ('analyze_site', 'backlink_type', 'check_pricing', 'pricing_page_links',
-                                       'existing_site_import'):
+                                       'existing_site_import', 'api_test'):
         slots = public_network_slots
         if not slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
@@ -258,7 +273,8 @@ def completed_search(run):
     if PUBLIC:
         results, authority_notice = attach(run.rows(), include_saved=False), ''
     else:
-        results, authority_notice = fill(run.rows(), live=bool(moz_settings()[0]))
+        # A visitor's own run never spends any of the owner's keys by itself, and that includes Moz.
+        results, authority_notice = fill(run.rows(), live=bool(moz_settings()[0]) and not run.user_keys)
     live = [row for row in results if row['Verification'] == LIVE]
     checks = [(row['Website'], row['Verification'], row.get('Reason') or '') for row in (*live, *run.others.values())]
     try:
@@ -280,32 +296,71 @@ def completed_search(run):
         research_category=run.category.label, site=details.get('site', ''))
 
 
-def start_job(job):
+class Refused(Exception):
+    """This visitor may not continue this run. Carries the answer to send."""
+
+
+def allow_control(run):
+    """Only the browser that started a run with its own keys may change it. Knowing the run ID is not enough."""
+    if run.user_keys and not token_matches(request.headers.get(TOKEN_HEADER, ''), run.control_hash):
+        raise Refused(jsonify(error='Only the browser that started this research can change it. You can still view and export it, '
+                                    'or start new research.', view_only=True), 403)
+
+
+def allow_more(run, credentials):
+    """A run that used a visitor's keys needs them again, so it never carries on with the owner's."""
+    if run.user_keys == RETIRED:
+        raise Refused(jsonify(error='This earlier research can be viewed and exported, but not continued. Start new research to find more.'), 400)
+    allow_control(run)
+    if run.user_keys and not credentials.kind:
+        raise Refused(jsonify(error='This research used your own Serper key. Add the key again under Search API to find more.', needs_key=True), 400)
+
+
+def take_keys(run, credentials):
+    """Give a run the visitor's keys. Returns the control token when the run needs a new one, to send once."""
+    if not credentials.kind:
+        return ''
+    token = ''
+    if not run.control_hash:
+        token, run.control_hash = new_token()
+    run.pause_limit = PUBLIC_PAUSE_SECONDS if PUBLIC else PRIVATE_PAUSE_SECONDS
+    run.use_keys(credentials)
+    return token
+
+
+def start_job(job, prepare=None):
     """Start or continue a job. Returns an error response when it cannot run."""
     release = None
     if PUBLIC:
         if not public_search_slots.acquire(blocking=False):
             return jsonify(error='ListingFinder is busy. Try again in a moment.'), 503, {'Retry-After': '15'}
         release = public_search_slots.release
-    if not job.start(completed_search, release=release, unwatched=UNWATCHED_SECONDS if PUBLIC else 0):
-        if release:
+    started = False
+    try:
+        started = job.start(completed_search, release=release, unwatched=UNWATCHED_SECONDS if PUBLIC else 0, prepare=prepare)
+    except Refused as refusal:
+        return refusal.args
+    finally:
+        if release and not started:
             release()
+    if not started:
         return jsonify(error='This search is still running.'), 409
     return None
 
 
 def with_scores(update):
-    if update.get('rows') and update['stage'] != 'complete':
-        update = dict(update, rows=preview_rows(attach(update['rows'], include_saved=not PUBLIC)))
+    """Add the latest saved scores. A finished run may be opened long after its result was saved."""
+    if update.get('rows') and not (PUBLIC and update['stage'] == 'complete'):
+        update = dict(update, rows=preview_rows(attach([dict(row) for row in update['rows']], include_saved=not PUBLIC)))
     return update
 
 
-def stream_job(job):
+def stream_job(job, watching=True):
     if not job.active and job.final is None:
         job.final = completed_search(job.run)
 
     def lines():
-        events = job.events()
+        events = job.events(watching)
         try:
             for event in events:
                 yield json.dumps(with_scores(event), separators=(',', ':')) + '\n'
@@ -315,19 +370,32 @@ def stream_job(job):
                     headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
 
-def respond_with_job(job, wants_stream):
-    if problem := start_job(job):
+def respond_with_job(job, wants_stream, credentials, change=None):
+    token = ''
+
+    def prepare():
+        nonlocal token
+        if change:
+            change()
+        token = take_keys(job.run, credentials)
+    if problem := start_job(job, prepare):
         return problem
     if wants_stream:
-        return stream_job(job)
-    result = job.result()
-    if result is None:
-        return jsonify(error=job.failed), 500
-    return jsonify({key: value for key, value in result.items() if key != 'stage'})
+        response = stream_job(job)
+    else:
+        result = job.result()
+        if result is None:
+            response = jsonify(error=job.failed)
+            response.status_code = 500
+        else:
+            response = jsonify({key: value for key, value in result.items() if key != 'stage'})
+    if token:
+        response.headers[TOKEN_HEADER] = token
+    return response
 
 
-def requested_limits(data):
-    """Read the research mode, or the earlier 50 and 100 targets."""
+def requested_limits(data, own_search=False):
+    """Read the research mode, or the earlier 50 and 100 targets. `own_search` means the visitor pays for the searches."""
     mode = data.get('mode')
     if mode is None:
         target = data.get('target', 50)
@@ -336,8 +404,8 @@ def requested_limits(data):
         mode = LEGACY_TARGETS[target]
     limits = research_limits(mode, data.get('custom'))
     if PUBLIC:
-        # Visitors share the owner's key, so one visitor cannot spend a large budget.
-        cap = positive('LISTINGFINDER_PUBLIC_RUN_REQUESTS', 100, 1000)
+        # Visitors share the owner's key, so one visitor cannot spend a large budget. Their own credits are theirs to spend.
+        cap = limits.requests if own_search else positive('LISTINGFINDER_PUBLIC_RUN_REQUESTS', 100, 1000)
         limits = Limits(limits.target, min(limits.requests, cap), min(limits.pages, 1200), min(limits.seconds, 1200),
                         limits.depth, min(limits.workers, 12), limits.cost)
     return limits
@@ -406,21 +474,25 @@ def search():
             raise ValueError('Enter a website URL, or an industry and location.')
         preview_only = request.endpoint == 'search_preview'
         wants_stream = not preview_only and request.args.get('stream') == '1'
+        credentials = read_keys(request, HOSTED) if not preview_only else None
         if data.get('continue_run') and not preview_only:
             job = jobs.get(data['continue_run'])
             if job is None:
                 return jsonify(error='This search has expired. Start it again to look for more.', expired=True), 410
             if job.active:
                 return jsonify(error='This search is still running.'), 409
-            if 'mode' in data or 'target' in data:
-                job.run.limits = requested_limits(data)
-                job.run.step = job.run.limits.target
-            else:
-                job.run.limits = server_caps(job.run.limits)
-            job.run.exclude(website_domains(data.get('existing_sites', [])))
-            job.run.extend()
-            return respond_with_job(job, wants_stream)
-        limits = requested_limits(data)
+            limits = requested_limits(data, credentials.kind == SEARCH) if 'mode' in data or 'target' in data else None
+            existing = website_domains(data.get('existing_sites', []))
+
+            def change():
+                run = job.run
+                allow_more(run, credentials)
+                run.limits = limits or server_caps(run.limits)
+                run.step = limits.target if limits else run.step
+                run.exclude(existing)
+                run.extend()
+            return respond_with_job(job, wants_stream, credentials, change)
+        limits = requested_limits(data, bool(credentials) and credentials.kind == SEARCH)
         website = data.get('url', '')
         if not isinstance(website, str):
             raise ValueError('Enter a valid website URL.')
@@ -491,11 +563,11 @@ def search():
             history = f'locations-v2:{selected_industry}:{submission_type}'
             known += [{'url': row['Submission URL'], 'region': row['Search region']} for _, row in earlier_discoveries(site, history, regions)]
         run = DiscoveryRun(brief, excluded=excluded, reviewed=attach(reviewed_options, include_saved=not PUBLIC), limits=limits,
-                           listing_key=listing_key, known=known,
+                           listing_key=listing_key, known=known, providers=[] if credentials.kind else None,
                            context={'site': site, 'domain': domain(url) if url else '', 'paid_rows': paid_rows, 'notice': notice})
         title = ' · '.join(filter(None, (site or brief.business_name or ', '.join(industries), CATEGORIES[category].label if submission_type == BUSINESS_LISTING
                                          else submission_type, ', '.join(regions[:3]))))
-        return respond_with_job(jobs.add(Job(run, title)), wants_stream)
+        return respond_with_job(jobs.add(Job(run, title)), wants_stream, credentials)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
 
@@ -509,7 +581,11 @@ def recent_runs():
 @app.get('/runs/<run_id>/stream')
 def follow_run(run_id):
     job = jobs.get(run_id)
-    return stream_job(job) if job else (jsonify(error='This research is no longer saved.', expired=True), 410)
+    if job is None:
+        return jsonify(error='This research is no longer saved.', expired=True), 410
+    # Someone who only knows the run ID may look, but does not keep the run going on the visitor's credits.
+    run = job.run
+    return stream_job(job, not run.user_keys or token_matches(request.headers.get(TOKEN_HEADER, ''), run.control_hash))
 
 
 @app.post('/runs/<run_id>/control')
@@ -523,6 +599,10 @@ def control_run(run_id):
         return jsonify(error='This research is no longer saved.'), 410
     if not job.active:
         return jsonify(error='This research is not running.'), 409
+    try:
+        allow_control(job.run)
+    except Refused as refusal:
+        return refusal.args
     return jsonify(state=job.control(action))
 
 
@@ -544,8 +624,10 @@ def research_report(run_id):
     research = dict(job.final)
     notes = data.get('notes') if isinstance(data.get('notes'), dict) else {}
     hidden = {site for site in data.get('hidden', []) if isinstance(site, str)} if isinstance(data.get('hidden'), list) else set()
+    imported = browser_scores(data.get('scores')) if PUBLIC else ()
     for name in ('rows', 'pending_rows', 'rejected_rows'):
-        saved = attach([dict(row) for row in research[name]], include_saved=not PUBLIC) if name == 'rows' else research[name]
+        # A public site saves no imported scores, so the browser sends the ones it kept.
+        saved = research[name] if name == 'rejected_rows' else attach([dict(row) for row in research[name]], include_saved=not PUBLIC, imported=imported)
         research[name] = [dict(row, Note=str(notes.get(row['Website'], ''))[:1000]) for row in saved if row['Website'] not in hidden]
     if view == 'complete':
         file, count = complete_report(research), len(research['rows'])
@@ -588,10 +670,15 @@ def research_options():
     provider = next(iter(keyed_providers()), None)
     options = {'modes': {}, 'custom': CUSTOM_RANGES, 'provider': provider.name if provider else '',
                'price_per_1000': round(price_per_request(provider.name) * 1000, 4) if provider else 0, 'public': PUBLIC,
+               'moz': bool(moz_settings()[0]) and not PUBLIC, 'require_user_key': not owner_keys_allowed(), 'own_modes': {}, 'most': {},
                'categories': [{'id': name, 'label': item.label, 'note': item.note, 'type': item.submission_type} for name, item in CATEGORIES.items()],
                'industries': [GENERAL, *CATS], 'views': VIEWS}
     for name in MODES:
         options['modes'][name] = requested_limits({'mode': name}).as_dict()
+        options['own_modes'][name] = requested_limits({'mode': name}, own_search=True).as_dict()
+    # What custom limits are reduced to, with the site's key and with the visitor's own.
+    largest = {'mode': 'custom', 'custom': {name: high for name, (_, high) in CUSTOM_RANGES.items()}}
+    options['most'] = {'site': requested_limits(largest).as_dict(), 'own': requested_limits(largest, own_search=True).as_dict()}
     return jsonify(options)
 
 
@@ -601,7 +688,7 @@ def api_status():
     ready = {provider.name for provider in keyed_providers()}
     listed = [{'name': build.name, 'setting': setting, 'configured': build.name in ready, 'price_per_1000': round(price_per_request(build.name) * 1000, 4)}
               for build, setting in KEYED]
-    status = {'configured': bool(ready), 'moz': bool(moz_settings()[0]), 'public': PUBLIC, 'providers': listed}
+    status = {'configured': bool(ready), 'moz': bool(moz_settings()[0]), 'public': PUBLIC, 'require_user_key': not owner_keys_allowed(), 'providers': listed}
     if not PUBLIC:
         for item in listed:
             item.update(usage.summary(item['name']))
@@ -609,11 +696,39 @@ def api_status():
     return jsonify(status)
 
 
+def check_visitor_key(credentials):
+    """Test the visitor's Serper key."""
+    if not test_limit.allow(credentials.serper):
+        return jsonify(ok=False, status='', message='Too many connection tests. Wait a minute and try again.'), 429, {'Retry-After': '60'}
+    provider = keyed_providers(credentials)[0]
+    result, billed, balance = '', 0, None
+    try:
+        # A changing word keeps an earlier saved result from making a bad key look valid. One retry at most.
+        tries = iter((True, True))
+        page = provider.search(f'business directory {datetime.now().strftime("%A %H %M %S %f")}', 'Global', permit=lambda: next(tries, False))
+        result, billed = page.status, page.billed
+        if result in (OK, EMPTY):
+            balance = provider.balance()
+    except Exception as error:  # The error text could contain the key.
+        logging.getLogger('listingfinder').warning('event=key-test-failed kind=%s at=%s', type(error).__name__, where(error))
+    message = {OK: 'Serper accepted your key.', EMPTY: 'Serper accepted your key.', DENIED: 'Serper rejected your key. Check that it was copied in full.',
+               QUOTA: 'Your Serper account is out of credits.', RATE_LIMITED: 'Serper is limiting requests. Try again shortly.',
+               TIMEOUT: 'Serper did not answer in time. Try again.'}.get(result, 'Serper could not be reached. Try again.')
+    status = {OK: 'working', EMPTY: 'working', DENIED: 'rejected', QUOTA: 'empty'}.get(result, '')
+    return jsonify(ok=status == 'working', status=status, message=message, credits=billed, balance=balance)
+
+
 @app.post('/api-test')
 def api_test():
     """Send one real request, so the user can confirm that the key works."""
-    if PUBLIC:
-        return jsonify(error='Connection tests are only available in a private installation.'), 403
+    try:
+        credentials = read_keys(request, HOSTED)
+    except ValueError as error:
+        return jsonify(ok=False, status='', error=str(error), message=str(error)), 400
+    if credentials.kind:
+        return check_visitor_key(credentials)
+    if PUBLIC or not owner_keys_allowed():
+        return jsonify(error='Add your own key to test a connection.'), 403
     wanted = (request.get_json(silent=True) or {}).get('provider')
     provider = next((item for item in keyed_providers() if not wanted or item.name == wanted), None)
     if not provider:
@@ -702,14 +817,42 @@ def backlink_type():
     return jsonify({'Link type': kind, 'message': message})
 
 
-@app.post('/authority')
-def authority():
-    if PUBLIC:
-        return jsonify(rows=request.json['rows'], message='For new scores, import a bulk checker CSV.')
-    rows, message = fill(request.json['rows'], live=True)
+def score_request():
+    """Read the listings of a scores request. Raises ValueError when they are missing."""
+    data = request.get_json(silent=True)
+    rows = data.get('rows') if isinstance(data, dict) else None
+    if not isinstance(rows, list) or len(rows) > 5000 or any(not isinstance(row, dict) or not isinstance(row.get('Submission URL'), str) for row in rows):
+        raise ValueError('Send the listings that need scores.')
+    return data, rows
+
+
+def scored_rows(rows, **details):
     for row in rows:
         row['Review status'] = classify(row)
-    return jsonify(rows=rows, message=message)
+    return jsonify(rows=rows, **details)
+
+
+@app.post('/authority')
+def authority():
+    """Look up Moz scores. A public site never spends the owner's Moz rows."""
+    if PUBLIC:
+        return jsonify(error='This site does not look up Moz scores. Import a CSV instead.'), 403
+    try:
+        _, rows = score_request()
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    rows, message = fill(rows, live=True)
+    return scored_rows(rows, message=message, moz=bool(moz_settings()[0]))
+
+
+@app.post('/apply-scores')
+def apply_scores():
+    """Add scores the browser kept from an earlier import. Looks nothing up and saves nothing."""
+    try:
+        data, rows = score_request()
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    return scored_rows(attach(rows, include_saved=not PUBLIC, imported=browser_scores(data.get('scores'))))
 
 
 @app.post('/report-status')
@@ -809,11 +952,20 @@ def export():
 
 @app.post('/import')
 def import_scores():
-    d=request.json
-    confirmations, entries = import_csv(d['csv'], d.get('checked_on', ''), persist=not PUBLIC)
-    rows = attach(d['rows'], include_saved=not PUBLIC, imported=entries if PUBLIC else ())
+    """Import DA, PA and Spam Score from a checker's CSV. On a public site the browser keeps them instead of the server."""
+    try:
+        data, rows = score_request()
+        if not isinstance(data.get('csv'), str):
+            raise ValueError('Choose a CSV file.')
+        confirmations, entries = import_csv(data['csv'], data.get('checked_on', ''), persist=not PUBLIC)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    kept = entries[-BROWSER_SCORES:] if PUBLIC else []
+    rows = attach(rows, include_saved=not PUBLIC, imported=kept)
+    urls = {entry[0] for entry in entries}
+    matched = sum(row.get('PA URL') in urls for row in rows)
     for row in rows:
         url = row['Submission URL']
         row.update(confirmations.get(page_url(url), confirmations.get(host_key(url), {})))
-        row['Review status'] = classify(row)
-    return jsonify(rows=rows, message=f'Imported scores for {len(entries)} URLs.')
+    return scored_rows(rows, scores=[dict(zip(FIELDS, entry)) for entry in kept],
+                       message=f'Imported scores for {len(entries)} URLs. {matched} of your listings {"uses" if matched == 1 else "use"} them.')
