@@ -148,7 +148,7 @@ def test_the_message_without_a_token(client, moz, monkeypatch):
     assert answer['message'] == 'DA and Spam Score need a Moz token or a CSV import. 1 of 2 listings have scores.' and answer['moz'] is False
     assert not moz.batches
     script = client.get('/research.js').text
-    assert "DA and Spam Score need a Moz token or a CSV import. " in script and "' listings have scores.'" in script
+    assert "Import a CSV to add missing scores. " in script and "' listings have scores.'" in script
 
 
 def test_a_second_lookup_has_to_wait(moz, monkeypatch):
@@ -235,4 +235,4 @@ def test_the_results_tools_offer_both_controls_without_inline_code(client):
     page, script = client.get('/').text, client.get('/research.js').text
     for control in ('id="get-moz"', 'id="import-form"', 'type="date" id="import-date" required', 'Import scores (CSV)', 'Get Moz scores'):
         assert control in page
-    assert "$('get-moz').addEventListener" in script and "$('get-moz').hidden=!options||options.public" in script
+    assert "$('get-moz').addEventListener" in script and "$('get-moz').hidden=!options?.moz" in script

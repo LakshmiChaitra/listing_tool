@@ -193,7 +193,7 @@ fillCounts(list,rows);
 if(item.errors.length){const errors=make('ul');errors.append(...item.errors.map(error=>make('li',new Date(error.at).toLocaleString()+': '+error.status)));box.append(make('h3','Recent errors'),errors)}
 return box;
 })));
-showCounts('api-counts',status.public?[]:[['Saved directories',status.known.directories],['Moz scores',status.moz?'Connected':'Not set (optional)']]);
+showCounts('api-counts',status.public?[]:[['Saved directories',status.known.directories],...(status.moz?[['Moz scores','Configured']]:[])]);
 $('api-limits').textContent='LISTINGFINDER_SERPER_CREDITS sets the most credits this app may use in total. LISTINGFINDER_SERPER_PRICE_PER_1000 adds a cost estimate if you buy credits.';
 }catch{$('api-state').textContent='The API status could not be loaded. Open this page again to retry.'}
 }
@@ -937,9 +937,9 @@ catch(error){scoreMessage=error.message;render()}
 function showScores(){
 const list=shown(rows),scored=list.filter(row=>scoreValue(row.DA)!=null&&scoreValue(row['Spam score'])!=null).length;
 const count=scored+' of '+list.length+' listings have scores.';
-$('get-moz').hidden=!options||options.public;
+$('get-moz').hidden=!options?.moz;
 $('get-moz').disabled=$('import-go').disabled=scoresBusy||!rows.length;
-$('score-status').textContent=[scoreMessage,!list.length?'':(!options?.moz&&scored<list.length?'DA and Spam Score need a Moz token or a CSV import. ':'')+count].filter(Boolean).join(' ');
+$('score-status').textContent=[scoreMessage,!list.length?'':(!options?.moz&&scored<list.length?'Import a CSV to add missing scores. ':'')+count].filter(Boolean).join(' ');
 }
 
 // Exports
